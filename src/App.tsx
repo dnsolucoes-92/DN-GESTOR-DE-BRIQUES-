@@ -1,122 +1,58 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { BrowserRouter, Route, Routes } from 'react-router'
+import { Layout, MorePage } from './components/Layout'
+import { ErrorState, Loading } from './components/ui'
+import { useAuth } from './lib/auth'
+import { BusinessProvider, useMemberships } from './lib/business'
+import { isConfigured } from './lib/supabase'
+import { LoginPage, OnboardingPage, ResetPasswordPage } from './pages/Auth'
+import { ContactDetailPage, ContactsPage } from './pages/Contacts'
+import { DashboardPage } from './pages/Dashboard'
+import { ExpensesPage, FinancePage } from './pages/Finance'
+import { InventoryDetailPage, InventoryListPage, InventoryNewPage } from './pages/Inventory'
+import { PurchaseDetailPage, PurchaseFormPage, PurchaseListPage } from './pages/Purchases'
+import { SaleDetailPage, SaleFormPage, SaleListPage } from './pages/Sales'
+import { SettingsPage } from './pages/Settings'
 
-function App() {
-  const [count, setCount] = useState(0)
-
+function Authenticated() {
+  const memberships = useMemberships()
+  if (memberships.isLoading) return <Loading />
+  if (memberships.error) return <div className="p-4"><ErrorState error={memberships.error} onRetry={() => memberships.refetch()} /></div>
+  if (!memberships.data?.length) return <OnboardingPage />
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    <BusinessProvider memberships={memberships.data}>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="estoque" element={<InventoryListPage />} />
+          <Route path="estoque/novo" element={<InventoryNewPage />} />
+          <Route path="estoque/:id" element={<InventoryDetailPage />} />
+          <Route path="compras" element={<PurchaseListPage />} />
+          <Route path="compras/nova" element={<PurchaseFormPage />} />
+          <Route path="compras/:id" element={<PurchaseDetailPage />} />
+          <Route path="compras/:id/editar" element={<PurchaseFormPage />} />
+          <Route path="vendas" element={<SaleListPage />} />
+          <Route path="vendas/nova" element={<SaleFormPage />} />
+          <Route path="vendas/:id" element={<SaleDetailPage />} />
+          <Route path="vendas/:id/editar" element={<SaleFormPage />} />
+          <Route path="financeiro" element={<FinancePage />} />
+          <Route path="despesas" element={<ExpensesPage />} />
+          <Route path="contatos" element={<ContactsPage />} />
+          <Route path="contatos/:id" element={<ContactDetailPage />} />
+          <Route path="configuracoes" element={<SettingsPage />} />
+          <Route path="mais" element={<MorePage />} />
+          <Route path="*" element={<p className="text-stone-500">Página não encontrada.</p>} />
+        </Route>
+      </Routes>
+    </BusinessProvider>
   )
 }
 
-export default App
+export default function App() {
+  const { session, loading, recovering, finishRecovery } = useAuth()
+  if (!isConfigured) {
+    return <div className="p-6"><ErrorState error={new Error('Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no arquivo .env (veja o README).')} /></div>
+  }
+  if (loading) return <Loading />
+  if (session && recovering) return <ResetPasswordPage onDone={finishRecovery} />
+  return <BrowserRouter>{session ? <Authenticated key={session.user.id} /> : <LoginPage />}</BrowserRouter>
+}

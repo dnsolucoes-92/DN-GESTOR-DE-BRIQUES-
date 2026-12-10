@@ -1,0 +1,177 @@
+import { supabase } from './supabase'
+import type {
+  Category, Contact, Expense, InventoryItem, Member, Membership, Payment, Purchase, PurchaseItem,
+  Role, Sale, SaleItem, StockMovement, Summary,
+} from './types'
+
+/** Lança o erro do Supabase (exibido pela UI) em vez de devolver dados parciais. */
+function unwrap<T>(res: { data: T | null; error: unknown }): T {
+  if (res.error) throw res.error
+  return res.data as T
+}
+
+const LIST_LIMIT = 500
+
+// ---------- Negócios e membros ----------
+export async function listMemberships(userId: string): Promise<Membership[]> {
+  return unwrap(await supabase.from('business_members')
+    .select('business_id, role, businesses(id, name, created_at)')
+    .eq('user_id', userId)) as unknown as Membership[]
+}
+export async function createBusiness(name: string): Promise<string> {
+  return unwrap(await supabase.rpc('create_business', { p_name: name })) as string
+}
+export async function renameBusiness(id: string, name: string) {
+  unwrap(await supabase.from('businesses').update({ name }).eq('id', id))
+}
+export async function listMembers(businessId: string): Promise<Member[]> {
+  return unwrap(await supabase.rpc('list_business_members', { p_business_id: businessId })) as Member[]
+}
+export async function addMember(businessId: string, email: string, role: Role) {
+  unwrap(await supabase.rpc('add_business_member', { p_business_id: businessId, p_email: email, p_role: role }))
+}
+export async function updateMemberRole(businessId: string, userId: string, role: Role) {
+  unwrap(await supabase.rpc('update_business_member_role', { p_business_id: businessId, p_user_id: userId, p_role: role }))
+}
+export async function removeMember(businessId: string, userId: string) {
+  unwrap(await supabase.rpc('remove_business_member', { p_business_id: businessId, p_user_id: userId }))
+}
+
+// ---------- Painel ----------
+export async function getSummary(businessId: string, from: string, to: string): Promise<Summary> {
+  return unwrap(await supabase.rpc('business_summary', { p_business_id: businessId, p_from: from, p_to: to })) as Summary
+}
+
+// ---------- Contatos e categorias ----------
+export async function listContacts(businessId: string): Promise<Contact[]> {
+  return unwrap(await supabase.from('contacts').select('*').eq('business_id', businessId)
+    .is('archived_at', null).order('name').limit(LIST_LIMIT)) as Contact[]
+}
+export async function getContact(id: string): Promise<Contact> {
+  return unwrap(await supabase.from('contacts').select('*').eq('id', id).single()) as Contact
+}
+export async function createContact(businessId: string, data: { name: string; phone?: string | null; notes?: string | null }): Promise<Contact> {
+  return unwrap(await supabase.from('contacts').insert({ business_id: businessId, ...data }).select().single()) as Contact
+}
+export async function updateContact(id: string, data: Partial<Pick<Contact, 'name' | 'phone' | 'notes' | 'archived_at'>>) {
+  unwrap(await supabase.from('contacts').update(data).eq('id', id))
+}
+export async function listCategories(businessId: string): Promise<Category[]> {
+  return unwrap(await supabase.from('categories').select('*').eq('business_id', businessId).order('name')) as Category[]
+}
+export async function createCategory(businessId: string, name: string): Promise<Category> {
+  return unwrap(await supabase.from('categories').insert({ business_id: businessId, name }).select().single()) as Category
+}
+
+// ---------- Estoque ----------
+export async function listInventory(businessId: string, opts: { onlyAvailable?: boolean } = {}): Promise<InventoryItem[]> {
+  let q = supabase.from('v_inventory').select('*').eq('business_id', businessId).is('archived_at', null)
+  if (opts.onlyAvailable) q = q.gt('quantity_on_hand', 0)
+  return unwrap(await q.order('acquired_on', { ascending: false }).order('created_at', { ascending: false }).limit(LIST_LIMIT)) as InventoryItem[]
+}
+export async function getInventoryItem(id: string): Promise<InventoryItem> {
+  return unwrap(await supabase.from('v_inventory').select('*').eq('id', id).single()) as InventoryItem
+}
+export async function listMovements(itemId: string): Promise<StockMovement[]> {
+  return unwrap(await supabase.from('stock_movements').select('*').eq('inventory_item_id', itemId)
+    .order('created_at', { ascending: false })) as StockMovement[]
+}
+export async function createInventoryItem(businessId: string, data: Record<string, unknown>): Promise<string> {
+  return unwrap(await supabase.rpc('inventory_item_create', { p_business_id: businessId, p_data: data })) as string
+}
+export async function updateInventoryItem(id: string, data: Record<string, unknown>) {
+  unwrap(await supabase.from('inventory_items').update(data).eq('id', id))
+}
+export async function adjustStock(itemId: string, quantity: number, reason: string) {
+  unwrap(await supabase.rpc('stock_adjust', { p_inventory_item_id: itemId, p_quantity: quantity, p_reason: reason }))
+}
+
+// ---------- Compras ----------
+export async function listPurchases(businessId: string, opts: { openOnly?: boolean; contactId?: string } = {}): Promise<Purchase[]> {
+  let q = supabase.from('v_purchases').select('*').eq('business_id', businessId)
+  if (opts.openOnly) q = q.eq('status', 'confirmed').gt('balance', 0)
+  if (opts.contactId) q = q.eq('contact_id', opts.contactId)
+  return unwrap(await q.order('purchase_date', { ascending: false }).order('created_at', { ascending: false }).limit(LIST_LIMIT)) as Purchase[]
+}
+export async function getPurchase(id: string) {
+  const [purchase, items, payments] = await Promise.all([
+    supabase.from('v_purchases').select('*').eq('id', id).single(),
+    supabase.from('purchase_items').select('*').eq('purchase_id', id).order('position'),
+    supabase.from('v_payments').select('*').eq('purchase_id', id).order('created_at'),
+  ])
+  return { purchase: unwrap(purchase) as Purchase, items: unwrap(items) as PurchaseItem[], payments: unwrap(payments) as Payment[] }
+}
+export async function savePurchase(businessId: string, data: Record<string, unknown>, confirm: boolean, purchaseId?: string): Promise<string> {
+  return unwrap(await supabase.rpc('purchase_save', {
+    p_business_id: businessId, p_data: data, p_confirm: confirm, p_purchase_id: purchaseId ?? null,
+  })) as string
+}
+export async function confirmPurchase(id: string) {
+  unwrap(await supabase.rpc('purchase_confirm', { p_purchase_id: id, p_payment: null }))
+}
+export async function discardPurchaseDraft(id: string) {
+  unwrap(await supabase.rpc('purchase_discard_draft', { p_purchase_id: id }))
+}
+export async function cancelPurchase(id: string, reason: string, reversePayments: boolean) {
+  unwrap(await supabase.rpc('purchase_cancel', { p_purchase_id: id, p_reason: reason || null, p_reverse_payments: reversePayments }))
+}
+
+// ---------- Vendas ----------
+export async function listSales(businessId: string, opts: { openOnly?: boolean; contactId?: string } = {}): Promise<Sale[]> {
+  let q = supabase.from('v_sales').select('*').eq('business_id', businessId)
+  if (opts.openOnly) q = q.eq('status', 'confirmed').gt('balance', 0)
+  if (opts.contactId) q = q.eq('contact_id', opts.contactId)
+  return unwrap(await q.order('sale_date', { ascending: false }).order('created_at', { ascending: false }).limit(LIST_LIMIT)) as Sale[]
+}
+export async function getSale(id: string) {
+  const [sale, items, payments] = await Promise.all([
+    supabase.from('v_sales').select('*').eq('id', id).single(),
+    supabase.from('sale_items').select('*').eq('sale_id', id).order('position'),
+    supabase.from('v_payments').select('*').eq('sale_id', id).order('created_at'),
+  ])
+  return { sale: unwrap(sale) as Sale, items: unwrap(items) as SaleItem[], payments: unwrap(payments) as Payment[] }
+}
+export async function saveSale(businessId: string, data: Record<string, unknown>, confirm: boolean, saleId?: string): Promise<string> {
+  return unwrap(await supabase.rpc('sale_save', {
+    p_business_id: businessId, p_data: data, p_confirm: confirm, p_sale_id: saleId ?? null,
+  })) as string
+}
+export async function confirmSale(id: string) {
+  unwrap(await supabase.rpc('sale_confirm', { p_sale_id: id, p_payment: null }))
+}
+export async function discardSaleDraft(id: string) {
+  unwrap(await supabase.rpc('sale_discard_draft', { p_sale_id: id }))
+}
+export async function cancelSale(id: string, reason: string, returnToStock: boolean, reversePayments: boolean) {
+  unwrap(await supabase.rpc('sale_cancel', {
+    p_sale_id: id, p_reason: reason || null, p_return_to_stock: returnToStock, p_reverse_payments: reversePayments,
+  }))
+}
+
+// ---------- Financeiro ----------
+export async function registerPayment(target: { saleId?: string; purchaseId?: string }, payment: Record<string, unknown>) {
+  return unwrap(await supabase.rpc('payment_register', {
+    p_sale_id: target.saleId ?? null, p_purchase_id: target.purchaseId ?? null, p_payment: payment,
+  })) as string
+}
+export async function reversePayment(paymentId: string, reason: string) {
+  unwrap(await supabase.rpc('payment_reverse', { p_payment_id: paymentId, p_reason: reason || null }))
+}
+export async function listPayments(businessId: string, from: string, to: string): Promise<Payment[]> {
+  return unwrap(await supabase.from('v_payments').select('*').eq('business_id', businessId)
+    .gte('paid_on', from).lte('paid_on', to).order('paid_on', { ascending: false }).order('created_at', { ascending: false })
+    .limit(LIST_LIMIT)) as Payment[]
+}
+
+// ---------- Despesas ----------
+export async function listExpenses(businessId: string, from: string, to: string): Promise<Expense[]> {
+  return unwrap(await supabase.from('expenses').select('*').eq('business_id', businessId)
+    .gte('expense_date', from).lte('expense_date', to)
+    .order('expense_date', { ascending: false }).order('created_at', { ascending: false }).limit(LIST_LIMIT)) as Expense[]
+}
+export async function createExpense(businessId: string, data: Record<string, unknown>) {
+  unwrap(await supabase.from('expenses').insert({ business_id: businessId, ...data }))
+}
+export async function cancelExpense(id: string, reason: string) {
+  unwrap(await supabase.rpc('expense_cancel', { p_expense_id: id, p_reason: reason || null }))
+}

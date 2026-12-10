@@ -12,7 +12,10 @@
     "test:unit": "vitest run src",
     "test:db": "vitest run tests/db",
     "db:reset": "node tests/db/reset.mjs",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "test:e2e": "node tests/e2e/flow.e2e.mjs",
+    "e2e:stack": "tests/e2e/stack.sh",
+    "e2e:web": "vite --config tests/e2e/vite.e2e.config.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
