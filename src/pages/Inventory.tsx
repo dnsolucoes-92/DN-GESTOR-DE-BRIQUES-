@@ -9,6 +9,8 @@ import { centsToDecimal, centsToInput, formatCents, parseMoneyToCents, toCents }
 import { expectedProfitCents, salePrice } from '../lib/inventory'
 import { MOVEMENT_LABELS, type CostAddition, type InventoryItem } from '../lib/types'
 import { newClientRef, useInvalidateAll } from '../components/ops'
+import { VoiceItemEntry } from '../components/VoiceItemEntry'
+import { parsedNotes, type ParsedItem } from '../lib/voice-parse'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Input, LimitNotice, LinkButton, Loading, Modal, Money, MoneyInput, PageHeader, Select, Textarea } from '../components/ui'
 
 /** Converte um campo de preço opcional; undefined = inválido. */
@@ -134,7 +136,28 @@ export function InventoryNewPage() {
   const [form, setForm] = useState<NewItemForm>(emptyNewItem)
   const [costs, setCosts] = useState<CostRow[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [voice, setVoice] = useState<ParsedItem | null>(null)
   const set = (k: keyof NewItemForm) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
+
+  /** Preenche só o que a frase trouxe; o resto do formulário fica como está. */
+  function applyVoice(p: ParsedItem) {
+    setForm((f) => {
+      const notes = parsedNotes(p, formatCents)
+      return {
+        ...f,
+        name: p.name ?? f.name,
+        quantity: String(p.quantity),
+        unit_cost: p.unitCostCents != null ? centsToInput(p.unitCostCents) : f.unit_cost,
+        listed_price: p.listedPriceCents != null ? centsToInput(p.listedPriceCents) : f.listed_price,
+        notes: notes ? [f.notes.trim(), notes].filter(Boolean).join('\n') : f.notes,
+      }
+    })
+    if (p.costAdditions.length) {
+      setCosts(p.costAdditions.slice(0, 20).map((c) => ({ key: crypto.randomUUID(), description: c.description.slice(0, 200), amount: centsToInput(c.cents) })))
+    }
+    setErrors({})
+    setVoice(p)
+  }
 
   const mutation = useMutation({
     mutationFn: (data: Record<string, unknown>) => registerInventoryItem(business.id, data),
@@ -178,10 +201,19 @@ export function InventoryNewPage() {
   return (
     <div className="max-w-xl">
       <PageHeader title="Adicionar mercadoria" back="/estoque"
-        subtitle="Para mercadorias que você já tem. Se acabou de comprar, prefira registrar uma compra (assim o valor a pagar fica controlado)." />
+        subtitle="Cadastre o que você tem para vender. Se comprou de alguém e ainda vai pagar, prefira registrar uma compra (assim o valor a pagar fica controlado)." />
+      <VoiceItemEntry onParsed={applyVoice} />
       <Card>
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-          <Field label="Nome" error={errors.name}>{(id) => <Input id={id} value={form.name} onChange={(e) => set('name')(e.target.value)} maxLength={160} placeholder="Ex.: Bicicleta Caloi aro 26" autoFocus />}</Field>
+          {voice && (
+            <Alert tone="success">
+              {voice.name ? 'Preenchemos os campos abaixo. ' : 'Não entendi o nome da mercadoria; preencha abaixo. '}
+              Confira antes de salvar.
+              {voice.costWasTotal && voice.unitCostCents != null && <> O valor pago foi dividido pelas {voice.quantity} unidades ({formatCents(voice.unitCostCents)} cada).</>}
+              {voice.plannedCosts.length > 0 && <> Gastos que você ainda vai fazer ficaram nas observações (não entram no custo até você lançá-los).</>}
+            </Alert>
+          )}
+          <Field label="Nome" error={errors.name}>{(id) => <Input id={id} value={form.name} onChange={(e) => set('name')(e.target.value)} maxLength={160} placeholder="Ex.: Bicicleta Caloi aro 26" />}</Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Quantidade" error={errors.quantity}>{(id) => <Input id={id} type="number" min={1} step={1} inputMode="numeric" value={form.quantity} onChange={(e) => set('quantity')(e.target.value)} />}</Field>
             <Field label="Custo por unidade" optional error={errors.unit_cost} hint="Quanto você pagou, se souber.">{(id) => <MoneyInput id={id} value={form.unit_cost} onChange={(e) => set('unit_cost')(e.target.value)} />}</Field>
@@ -199,6 +231,7 @@ export function InventoryNewPage() {
           )}
           <CategorySelect value={form.category_id} onChange={set('category_id')} />
           <Field label="Descrição" optional>{(id) => <Textarea id={id} value={form.description} onChange={(e) => set('description')(e.target.value)} maxLength={4000} />}</Field>
+          <Field label="Observações" optional hint="Só para você: preço mínimo, gastos previstos, de quem comprou…">{(id) => <Textarea id={id} rows={2} value={form.notes} onChange={(e) => set('notes')(e.target.value)} maxLength={2000} />}</Field>
           {mutation.error && <Alert>{errorMessage(mutation.error)}</Alert>}
           <div className="flex justify-end gap-2">
             <LinkButton to="/estoque" variant="ghost">Cancelar</LinkButton>
