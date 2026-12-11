@@ -156,15 +156,29 @@ try {
   await page.getByText('Despesas está desligado').waitFor()
   await page.goto(`${BASE}/configuracoes`)
   await page.getByLabel('Despesas').check()
-  await page.getByRole('link', { name: 'Despesas' }).first().waitFor()
-  step('módulo Despesas ligado em Configurações e aparece no menu')
-  await page.goto(`${BASE}/despesas`)
+  await page.getByRole('link', { name: 'Dinheiro' }).first().click()
+  await page.getByRole('tab', { name: 'Despesas' }).click()
+  step('módulo Despesas ligado em Configurações e aparece como aba em Dinheiro')
   await page.getByRole('button', { name: 'Registrar despesa' }).click()
   await page.getByLabel('Descrição').fill('Gasolina')
   await page.getByLabel('Valor').fill('45,50')
   await page.getByRole('button', { name: 'Salvar' }).click()
-  await page.getByText('Total no período: R$ 45,50').waitFor()
+  await page.getByText(/Total no período:\s*R\$\s45,50/).waitFor()
   step('despesa registrada')
+  await page.goto(`${BASE}/despesas`) // endereço antigo continua funcionando
+  await page.getByRole('tab', { name: 'Despesas', selected: true }).waitFor()
+  assert.match(page.url(), /\/dinheiro\?aba=despesas$/)
+
+  // Movimentações: compras e vendas juntas; endereços antigos redirecionam
+  await page.goto(`${BASE}/vendas`)
+  await page.getByRole('heading', { name: 'Movimentações' }).waitFor()
+  await page.getByRole('tab', { name: /Vendas/, selected: true }).waitFor()
+  await page.getByRole('tab', { name: /Todas/ }).click()
+  await page.getByText(/^Compra · /).waitFor()
+  await page.getByText(/^Venda · /).waitFor()
+  assert.equal(await page.getByRole('link', { name: 'Movimentações' }).first().getAttribute('aria-current'), 'page')
+  await shot(page, '07b-movimentacoes')
+  step('Movimentações reúne compras e vendas; /vendas e /despesas redirecionam')
 
   // 10. Cancelamento exige estorno; devolve estoque
   await page.goto(saleUrl)

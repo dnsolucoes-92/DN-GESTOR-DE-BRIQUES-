@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router'
-import { cancelPurchase, confirmPurchase, discardPurchaseDraft, getPurchase, listPurchases, savePurchase } from '../lib/api'
+import { useNavigate, useParams } from 'react-router'
+import { cancelPurchase, confirmPurchase, discardPurchaseDraft, getPurchase, savePurchase } from '../lib/api'
 import { useBusiness } from '../lib/business'
 import { formatDate, formatDateTime, today } from '../lib/dates'
 import { errorMessage } from '../lib/errors'
@@ -10,42 +10,8 @@ import type { PurchaseItem } from '../lib/types'
 import { CancelModal } from '../components/CancelModal'
 import { PaymentChoice, effectivePayMode, type PayState } from '../components/PaymentChoice'
 import { ContactSelect, PaymentModal, PaymentsList, StatusBadge, newClientRef, useInvalidateAll } from '../components/ops'
-import { Alert, Button, Card, EmptyState, ErrorState, Field, Input, LimitNotice, LinkButton, Loading, Money, MoneyInput, PageHeader, Textarea } from '../components/ui'
+import { Alert, Button, Card, ErrorState, Field, Input, LinkButton, Loading, Money, MoneyInput, PageHeader, Textarea } from '../components/ui'
 import { CategorySelect } from './Inventory'
-
-export function PurchaseListPage() {
-  const { business, canOperate } = useBusiness()
-  const q = useQuery({ queryKey: ['purchases', business.id], queryFn: () => listPurchases(business.id) })
-  return (
-    <div>
-      <PageHeader title="Compras" actions={canOperate && <LinkButton to="/compras/nova">Registrar compra</LinkButton>} />
-      {q.isLoading && <Loading />}
-      {q.error && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
-      {q.data?.length === 0 && <EmptyState title="Nenhuma compra registrada" description="Registre o que você comprou para revender. As mercadorias entram no estoque com o custo pago."
-        action={canOperate && <LinkButton to="/compras/nova">Registrar compra</LinkButton>} />}
-      <ul className="grid gap-2">
-        {q.data?.map((p) => (
-          <li key={p.id}>
-            <Link to={`/compras/${p.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3 hover:border-stone-300">
-              <div className="min-w-0">
-                <p className="truncate font-medium">{p.items_summary || 'Compra'}</p>
-                <p className="truncate text-xs text-stone-500">{formatDate(p.purchase_date)}{p.contact_name && ` · ${p.contact_name}`}</p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="font-semibold"><Money value={p.total} /></p>
-                <div className="mt-0.5 flex items-center justify-end gap-1">
-                  {p.status === 'confirmed' && toCents(p.balance) > 0 && <span className="text-xs text-stone-500">falta <Money value={p.balance} /></span>}
-                  <StatusBadge status={p.status} balance={p.balance} />
-                </div>
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {q.data && <LimitNotice count={q.data.length} />}
-    </div>
-  )
-}
 
 interface ItemRow { key: string; name: string; quantity: string; unit_cost: string; listed_price: string; category_id: string }
 const emptyRow = (): ItemRow => ({ key: crypto.randomUUID(), name: '', quantity: '1', unit_cost: '', listed_price: '', category_id: '' })
@@ -122,7 +88,7 @@ function PurchaseForm({ draft }: { draft?: Awaited<ReturnType<typeof getPurchase
 
   return (
     <form className="max-w-3xl" noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); submit(true) }}>
-      <PageHeader title={draft ? 'Editar rascunho de compra' : 'Registrar compra'} back="/compras" />
+      <PageHeader title={draft ? 'Editar rascunho de compra' : 'Registrar compra'} back="/movimentacoes?tipo=compras" />
       <div className="flex flex-col gap-4">
         <Card>
           <h2 className="mb-3 font-semibold">O que você comprou</h2>
@@ -179,7 +145,7 @@ export function PurchaseDetailPage() {
   const [paying, setPaying] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const confirm = useMutation({ mutationFn: () => confirmPurchase(id), onSuccess: invalidate })
-  const discard = useMutation({ mutationFn: () => discardPurchaseDraft(id), onSuccess: () => { invalidate(); navigate('/compras', { replace: true }) } })
+  const discard = useMutation({ mutationFn: () => discardPurchaseDraft(id), onSuccess: () => { invalidate(); navigate('/movimentacoes?tipo=compras', { replace: true }) } })
 
   if (q.isLoading) return <Loading />
   if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
@@ -187,7 +153,7 @@ export function PurchaseDetailPage() {
 
   return (
     <div className="max-w-3xl">
-      <PageHeader title={`Compra de ${formatDate(p.purchase_date)}`} back="/compras"
+      <PageHeader title={`Compra de ${formatDate(p.purchase_date)}`} back="/movimentacoes?tipo=compras"
         subtitle={<span className="inline-flex items-center gap-2"><StatusBadge status={p.status} balance={p.balance} />{p.contact_name && <>Fornecedor: {p.contact_name}</>}</span>}
         actions={canOperate && <>
           {p.status === 'draft' && <>

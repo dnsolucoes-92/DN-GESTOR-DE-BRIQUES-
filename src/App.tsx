@@ -1,28 +1,23 @@
-import type { ReactNode } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 import { Layout, MorePage } from './components/Layout'
-import { EmptyState, ErrorState, LinkButton, Loading } from './components/ui'
+import { ModuleGate } from './components/ModuleGate'
+import { ErrorState, Loading } from './components/ui'
 import { useAuth } from './lib/auth'
-import { BusinessProvider, useBusiness, useMemberships } from './lib/business'
+import { BusinessProvider, useMemberships } from './lib/business'
 import { isConfigured } from './lib/supabase'
 import { LoginPage, OnboardingPage, ResetPasswordPage } from './pages/Auth'
 import { ContactDetailPage, ContactsPage } from './pages/Contacts'
 import { DashboardPage } from './pages/Dashboard'
-import { ExpensesPage, FinancePage } from './pages/Finance'
+import { FinancePage } from './pages/Finance'
 import { InventoryDetailPage, InventoryListPage, InventoryNewPage } from './pages/Inventory'
-import { PurchaseDetailPage, PurchaseFormPage, PurchaseListPage } from './pages/Purchases'
-import { SaleDetailPage, SaleFormPage, SaleListPage } from './pages/Sales'
+import { MovementsPage } from './pages/Movements'
+import { PurchaseDetailPage, PurchaseFormPage } from './pages/Purchases'
+import { SaleDetailPage, SaleFormPage } from './pages/Sales'
 import { SettingsPage } from './pages/Settings'
 
-/** Módulo desligado: a página some do menu; o acesso direto explica como ligar. */
-function ModuleGate({ module, label, children }: { module: 'expenses' | 'contacts'; label: string; children: ReactNode }) {
-  const { modules, canAdmin } = useBusiness()
-  if (modules[module]) return children
-  return (
-    <EmptyState title={`${label} está desligado`}
-      description={canAdmin ? 'Ligue este módulo em Configurações se quiser usá-lo. Nenhum dado é perdido ao ligar ou desligar.' : 'Peça a um administrador do negócio para ligar este módulo.'}
-      action={canAdmin ? <LinkButton to="/configuracoes" variant="secondary">Ir para Configurações</LinkButton> : undefined} />
-  )
+function RedirectKeepingQuery({ to }: { to: string }) {
+  const { search } = useLocation()
+  return <Navigate to={`${to}${search}`} replace />
 }
 
 function Authenticated() {
@@ -38,16 +33,19 @@ function Authenticated() {
           <Route path="estoque" element={<InventoryListPage />} />
           <Route path="estoque/novo" element={<InventoryNewPage />} />
           <Route path="estoque/:id" element={<InventoryDetailPage />} />
-          <Route path="compras" element={<PurchaseListPage />} />
+          <Route path="movimentacoes" element={<MovementsPage />} />
+          <Route path="compras" element={<Navigate to="/movimentacoes?tipo=compras" replace />} />
           <Route path="compras/nova" element={<PurchaseFormPage />} />
           <Route path="compras/:id" element={<PurchaseDetailPage />} />
           <Route path="compras/:id/editar" element={<PurchaseFormPage />} />
-          <Route path="vendas" element={<SaleListPage />} />
+          <Route path="vendas" element={<Navigate to="/movimentacoes?tipo=vendas" replace />} />
           <Route path="vendas/nova" element={<SaleFormPage />} />
           <Route path="vendas/:id" element={<SaleDetailPage />} />
           <Route path="vendas/:id/editar" element={<SaleFormPage />} />
-          <Route path="financeiro" element={<FinancePage />} />
-          <Route path="despesas" element={<ModuleGate module="expenses" label="Despesas"><ExpensesPage /></ModuleGate>} />
+          <Route path="dinheiro" element={<FinancePage />} />
+          {/* Endereços antigos (favoritos, links salvos) continuam funcionando. */}
+          <Route path="financeiro" element={<RedirectKeepingQuery to="/dinheiro" />} />
+          <Route path="despesas" element={<Navigate to="/dinheiro?aba=despesas" replace />} />
           <Route path="contatos" element={<ModuleGate module="contacts" label="Contatos"><ContactsPage /></ModuleGate>} />
           <Route path="contatos/:id" element={<ModuleGate module="contacts" label="Contatos"><ContactDetailPage /></ModuleGate>} />
           <Route path="configuracoes" element={<SettingsPage />} />

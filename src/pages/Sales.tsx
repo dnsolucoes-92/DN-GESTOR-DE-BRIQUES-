@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { cancelSale, confirmSale, discardSaleDraft, getSale, listInventory, listSales, saveSale } from '../lib/api'
+import { cancelSale, confirmSale, discardSaleDraft, getSale, listInventory, saveSale } from '../lib/api'
 import { useBusiness } from '../lib/business'
 import { formatDate, formatDateTime, today } from '../lib/dates'
 import { errorMessage } from '../lib/errors'
@@ -10,41 +10,7 @@ import type { InventoryItem } from '../lib/types'
 import { CancelModal } from '../components/CancelModal'
 import { PaymentChoice, effectivePayMode, type PayState } from '../components/PaymentChoice'
 import { ContactSelect, PaymentModal, PaymentsList, StatusBadge, newClientRef, useInvalidateAll } from '../components/ops'
-import { Alert, Button, Card, EmptyState, ErrorState, Field, Input, LimitNotice, LinkButton, Loading, Money, MoneyInput, PageHeader, Textarea } from '../components/ui'
-
-export function SaleListPage() {
-  const { business, canOperate } = useBusiness()
-  const q = useQuery({ queryKey: ['sales', business.id], queryFn: () => listSales(business.id) })
-  return (
-    <div>
-      <PageHeader title="Vendas" actions={canOperate && <LinkButton to="/vendas/nova">Registrar venda</LinkButton>} />
-      {q.isLoading && <Loading />}
-      {q.error && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
-      {q.data?.length === 0 && <EmptyState title="Nenhuma venda registrada" description="Quando vender algo do estoque, registre aqui. O estoque baixa automaticamente."
-        action={canOperate && <LinkButton to="/vendas/nova">Registrar venda</LinkButton>} />}
-      <ul className="grid gap-2">
-        {q.data?.map((s) => (
-          <li key={s.id}>
-            <Link to={`/vendas/${s.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3 hover:border-stone-300">
-              <div className="min-w-0">
-                <p className="truncate font-medium">{s.items_summary || 'Venda'}</p>
-                <p className="truncate text-xs text-stone-500">{formatDate(s.sale_date)}{s.contact_name && ` · ${s.contact_name}`}</p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="font-semibold"><Money value={s.total} /></p>
-                <div className="mt-0.5 flex items-center justify-end gap-1">
-                  {s.status === 'confirmed' && toCents(s.balance) > 0 && <span className="text-xs text-stone-500">falta <Money value={s.balance} /></span>}
-                  <StatusBadge status={s.status} balance={s.balance} />
-                </div>
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {q.data && <LimitNotice count={q.data.length} />}
-    </div>
-  )
-}
+import { Alert, Button, Card, ErrorState, Field, Input, LinkButton, Loading, Money, MoneyInput, PageHeader, Textarea } from '../components/ui'
 
 interface Line { lotId: string; quantity: string; price: string }
 
@@ -139,7 +105,7 @@ function SaleForm({ draft, stock }: { draft?: Awaited<ReturnType<typeof getSale>
 
   return (
     <form className="max-w-3xl" noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); submit(true) }}>
-      <PageHeader title={draft ? 'Editar rascunho de venda' : 'Registrar venda'} back="/vendas" />
+      <PageHeader title={draft ? 'Editar rascunho de venda' : 'Registrar venda'} back="/movimentacoes?tipo=vendas" />
       <div className="flex flex-col gap-4">
         <Card>
           <h2 className="mb-3 font-semibold">O que você vendeu</h2>
@@ -228,7 +194,7 @@ export function SaleDetailPage() {
   const [paying, setPaying] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const confirm = useMutation({ mutationFn: () => confirmSale(id), onSuccess: invalidate })
-  const discard = useMutation({ mutationFn: () => discardSaleDraft(id), onSuccess: () => { invalidate(); navigate('/vendas', { replace: true }) } })
+  const discard = useMutation({ mutationFn: () => discardSaleDraft(id), onSuccess: () => { invalidate(); navigate('/movimentacoes?tipo=vendas', { replace: true }) } })
 
   if (q.isLoading) return <Loading />
   if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
@@ -238,7 +204,7 @@ export function SaleDetailPage() {
 
   return (
     <div className="max-w-3xl">
-      <PageHeader title={`Venda de ${formatDate(s.sale_date)}`} back="/vendas"
+      <PageHeader title={`Venda de ${formatDate(s.sale_date)}`} back="/movimentacoes?tipo=vendas"
         subtitle={<span className="inline-flex items-center gap-2"><StatusBadge status={s.status} balance={s.balance} />{s.contact_name && <>Comprador: {s.contact_name}</>}</span>}
         actions={canOperate && <>
           {s.status === 'draft' && <>

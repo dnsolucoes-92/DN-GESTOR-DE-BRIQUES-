@@ -1,22 +1,46 @@
 import { useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useBusiness } from '../lib/business'
 import { supabase } from '../lib/supabase'
 import { Modal } from './ui'
 
-const MAIN = [
-  { to: '/', label: 'Início', icon: 'M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z' },
-  { to: '/estoque', label: 'Estoque', icon: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10' },
-  { to: '/vendas', label: 'Vendas', icon: 'M3 3h2l2 12h12l2-8H6M9 20a1 1 0 100-2 1 1 0 000 2zm9 0a1 1 0 100-2 1 1 0 000 2z' },
-  { to: '/compras', label: 'Compras', icon: 'M4 7h16l-1 13H5zM8 7V5a4 4 0 018 0v2' },
+const ICONS = {
+  home: 'M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z',
+  box: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
+  moves: 'M7 20V4M7 4L3.5 7.5M7 4l3.5 3.5M17 4v16M17 20l-3.5-3.5M17 20l3.5-3.5',
+  money: 'M3 6h18v12H3zM3 10h18M7 15h3',
+  cart: 'M3 3h2l2 12h12l2-8H6M9 20a1 1 0 100-2 1 1 0 000 2zm9 0a1 1 0 100-2 1 1 0 000 2z',
+  bag: 'M4 7h16l-1 13H5zM8 7V5a4 4 0 018 0v2',
+  plus: 'M12 5v14M5 12h14',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  contacts: 'M16 19v-1a4 4 0 00-8 0v1M12 11a3 3 0 100-6 3 3 0 000 6z',
+  settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z',
+}
+
+type NavItem = {
+  to: string; label: string; short?: string; icon: string; module?: 'expenses' | 'contacts'
+  /** Outros caminhos que acendem o item (ex.: detalhe de venda acende Movimentações). */
+  match?: string[]
+}
+
+/** Menu principal: só o que se usa todo dia. */
+const MAIN: NavItem[] = [
+  { to: '/', label: 'Início', icon: ICONS.home },
+  { to: '/estoque', label: 'Estoque', icon: ICONS.box },
+  { to: '/movimentacoes', label: 'Movimentações', short: 'Movimentos', icon: ICONS.moves, match: ['/vendas', '/compras'] },
+  { to: '/dinheiro', label: 'Dinheiro', icon: ICONS.money },
 ]
-const PLUS = 'M12 5v14M5 12h14'
+/** Fora do menu principal: rodapé no computador, "Mais" no celular. */
+const SECONDARY: NavItem[] = [
+  { to: '/contatos', label: 'Contatos', module: 'contacts', icon: ICONS.contacts },
+  { to: '/configuracoes', label: 'Configurações', icon: ICONS.settings },
+]
 
 /** Atalhos do botão "+": as três coisas que a pessoa faz no dia a dia. */
 const QUICK = [
-  { to: '/vendas/nova', label: 'Vendi', desc: 'Baixa do estoque e mostra o lucro na hora', icon: MAIN[2].icon },
-  { to: '/compras/nova', label: 'Comprei', desc: 'O que pagou e o que ainda deve ao vendedor', icon: MAIN[3].icon },
-  { to: '/estoque/novo', label: 'Cadastrar peça', desc: 'Falando ou digitando, com os gastos para deixar vendável', icon: MAIN[1].icon },
+  { to: '/vendas/nova', label: 'Vendi', desc: 'Baixa do estoque e mostra o lucro na hora', icon: ICONS.cart },
+  { to: '/compras/nova', label: 'Comprei', desc: 'O que pagou e o que ainda deve ao vendedor', icon: ICONS.bag },
+  { to: '/estoque/novo', label: 'Cadastrar peça', desc: 'Falando ou digitando, com os gastos para deixar vendável', icon: ICONS.box },
 ]
 
 function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -37,19 +61,19 @@ function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void }) {
     </Modal>
   )
 }
-type NavItem = { to: string; label: string; icon: string; module?: 'expenses' | 'contacts' }
-const MORE: NavItem[] = [
-  { to: '/financeiro', label: 'Financeiro', icon: 'M3 6h18v12H3zM3 10h18M7 15h3' },
-  { to: '/despesas', label: 'Despesas', module: 'expenses', icon: 'M12 3v18M17 7H9.5a2.5 2.5 0 000 5h5a2.5 2.5 0 010 5H6' },
-  { to: '/contatos', label: 'Contatos', module: 'contacts', icon: 'M16 19v-1a4 4 0 00-8 0v1M12 11a3 3 0 100-6 3 3 0 000 6z' },
-  { to: '/configuracoes', label: 'Configurações', icon: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z' },
-]
 
-const MOBILE_NAV: (NavItem | 'plus')[] = [MAIN[0], MAIN[1], 'plus', MAIN[2], { to: '/mais', label: 'Mais', icon: 'M4 6h16M4 12h16M4 18h16' }]
-
-function useMoreItems() {
+function useSecondaryItems() {
   const { modules } = useBusiness()
-  return MORE.filter((i) => !i.module || modules[i.module])
+  return SECONDARY.filter((i) => !i.module || modules[i.module])
+}
+
+/** Item ativo pelo caminho, incluindo os caminhos extras de `match`. */
+function useIsActive() {
+  const { pathname } = useLocation()
+  return (i: NavItem) => {
+    const under = (base: string) => pathname === base || pathname.startsWith(`${base}/`)
+    return i.to === '/' ? pathname === '/' : under(i.to) || (i.match ?? []).some(under)
+  }
 }
 
 function Icon({ d }: { d: string }) {
@@ -60,12 +84,15 @@ function Icon({ d }: { d: string }) {
   )
 }
 
+const MOBILE_NAV: (NavItem | 'plus')[] = [MAIN[0], MAIN[1], 'plus', MAIN[2], MAIN[3]]
+
 export function Layout() {
   const { business, businesses, select, canOperate } = useBusiness()
-  const more = useMoreItems()
+  const secondary = useSecondaryItems()
+  const isActive = useIsActive()
   const [quick, setQuick] = useState(false)
-  const navCls = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-brand-50 text-brand-800' : 'text-stone-600 hover:bg-stone-100'}`
+  const navCls = (i: NavItem) =>
+    `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${isActive(i) ? 'bg-brand-50 text-brand-800' : 'text-stone-600 hover:bg-stone-100'}`
 
   return (
     <div className="min-h-dvh lg:flex">
@@ -75,20 +102,26 @@ export function Layout() {
         {canOperate && (
           <button type="button" onClick={() => setQuick(true)} aria-haspopup="dialog"
             className="mt-4 flex items-center justify-center gap-2 rounded-lg bg-brand-700 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
-            <Icon d={PLUS} /> Novo
+            <Icon d={ICONS.plus} /> Novo
           </button>
         )}
         <nav className="mt-4 flex flex-col gap-1" aria-label="Principal">
-          {[...MAIN, ...more].map((i) => (
-            <NavLink key={i.to} to={i.to} end={i.to === '/'} className={navCls}><Icon d={i.icon} />{i.label}</NavLink>
+          {MAIN.map((i) => (
+            <Link key={i.to} to={i.to} className={navCls(i)} aria-current={isActive(i) ? 'page' : undefined}><Icon d={i.icon} />{i.label}</Link>
           ))}
         </nav>
-        <button onClick={() => supabase.auth.signOut()} className="mt-auto rounded-lg px-3 py-2 text-left text-sm text-stone-500 hover:bg-stone-100">Sair</button>
+        <nav className="mt-auto flex flex-col gap-1 border-t border-stone-100 pt-3" aria-label="Conta">
+          {secondary.map((i) => (
+            <Link key={i.to} to={i.to} className={navCls(i)} aria-current={isActive(i) ? 'page' : undefined}><Icon d={i.icon} />{i.label}</Link>
+          ))}
+          <button onClick={() => supabase.auth.signOut()} className="rounded-lg px-3 py-2 text-left text-sm text-stone-500 hover:bg-stone-100">Sair</button>
+        </nav>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-stone-200 bg-white/95 px-4 py-2 backdrop-blur lg:hidden">
           <BusinessSwitcher current={business.id} businesses={businesses} onSelect={select} compact />
+          <Link to="/mais" aria-label="Mais opções: configurações, contatos e sair" className="-mr-2 rounded-lg p-2 text-stone-600 hover:bg-stone-100"><Icon d={ICONS.menu} /></Link>
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-28 lg:px-8 lg:pb-10">
           <BillingBanner />
@@ -102,15 +135,15 @@ export function Layout() {
             {canOperate && (
               <button type="button" onClick={() => setQuick(true)} aria-label="Novo: vendi, comprei ou cadastrar peça" aria-haspopup="dialog"
                 className="-mt-5 grid size-14 place-items-center rounded-full bg-brand-700 text-white shadow-lg ring-4 ring-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
-                <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden><path d={PLUS} /></svg>
+                <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden><path d={ICONS.plus} /></svg>
               </button>
             )}
           </div>
         ) : (
-          <NavLink key={i.to} to={i.to} end={i.to === '/'}
-            className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive ? 'text-brand-700' : 'text-stone-500'}`}>
-            <Icon d={i.icon} />{i.label}
-          </NavLink>
+          <Link key={i.to} to={i.to} aria-current={isActive(i) ? 'page' : undefined}
+            className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive(i) ? 'text-brand-700' : 'text-stone-500'}`}>
+            <Icon d={i.icon} />{i.short ?? i.label}
+          </Link>
         ))}
       </nav>
       {canOperate && <QuickAdd open={quick} onClose={() => setQuick(false)} />}
@@ -150,8 +183,7 @@ function BillingBanner() {
 }
 
 export function MorePage() {
-  // Compras não cabe na barra inferior do celular (o "+" ocupa o lugar): fica aqui.
-  const more = [MAIN[3], ...useMoreItems()]
+  const more = useSecondaryItems()
   return (
     <div>
       <h1 className="mb-4 text-2xl font-semibold">Mais</h1>

@@ -7,6 +7,7 @@ import { formatDate, today } from '../lib/dates'
 import { errorMessage } from '../lib/errors'
 import { centsToDecimal, formatCents, parseMoneyToCents, toCents } from '../lib/money'
 import { EXPENSE_LABELS, METHOD_LABELS, type Expense, type ExpenseCategory, type Purchase, type Sale } from '../lib/types'
+import { ModuleGate } from '../components/ModuleGate'
 import { PeriodPicker, useInvalidateAll, usePeriod } from '../components/ops'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Input, LimitNotice, Loading, Modal, Money, MoneyInput, PageHeader, Select, Textarea } from '../components/ui'
 
@@ -14,23 +15,30 @@ const TABS = [
   { key: 'receber', label: 'A receber' },
   { key: 'pagar', label: 'A pagar' },
   { key: 'movimentos', label: 'Entradas e saídas' },
+  { key: 'despesas', label: 'Despesas' },
 ] as const
 
+/** Dinheiro: quem te deve, a quem você deve, o que entrou/saiu e (se ligado) as despesas. */
 export function FinancePage() {
+  const { modules } = useBusiness()
   const [params, setParams] = useSearchParams()
-  const tab = TABS.find((t) => t.key === params.get('aba'))?.key ?? 'receber'
+  const tabs = TABS.filter((t) => t.key !== 'despesas' || modules.expenses)
+  const asked = params.get('aba')
+  // aba=despesas com o módulo desligado mostra a explicação de como ligar (link antigo /despesas).
+  const tab = asked === 'despesas' ? 'despesas' : tabs.find((t) => t.key === asked)?.key ?? 'receber'
   return (
     <div>
-      <PageHeader title="Financeiro" />
-      <div role="tablist" className="mb-4 flex gap-1 rounded-lg bg-stone-200/60 p-1">
-        {TABS.map((t) => (
+      <PageHeader title="Dinheiro" />
+      <div role="tablist" aria-label="Dinheiro" className="mb-4 flex gap-1 overflow-x-auto rounded-lg bg-stone-200/60 p-1">
+        {tabs.map((t) => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setParams({ aba: t.key }, { replace: true })}
-            className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium ${tab === t.key ? 'bg-white shadow-xs' : 'text-stone-600'}`}>{t.label}</button>
+            className={`flex-1 rounded-md px-2 py-1.5 text-sm font-medium whitespace-nowrap ${tab === t.key ? 'bg-white shadow-xs' : 'text-stone-600'}`}>{t.label}</button>
         ))}
       </div>
       {tab === 'receber' && <OpenBalances kind="sale" />}
       {tab === 'pagar' && <OpenBalances kind="purchase" />}
       {tab === 'movimentos' && <Movements />}
+      {tab === 'despesas' && <ModuleGate module="expenses" label="Despesas"><ExpensesPanel /></ModuleGate>}
     </div>
   )
 }
@@ -89,7 +97,7 @@ function Movements() {
     })),
     ...(exps.data ?? []).map((e) => ({
       id: e.id, date: e.expense_date, amount: e.amount, dir: 'out' as const, voided: Boolean(e.cancelled_at),
-      label: `Despesa: ${e.description}`, link: '/despesas', detail: e.cancelled_at ? 'cancelada' : EXPENSE_LABELS[e.category],
+      label: `Despesa: ${e.description}`, link: '/dinheiro?aba=despesas', detail: e.cancelled_at ? 'cancelada' : EXPENSE_LABELS[e.category],
     })),
     ...(adds.data ?? []).map((a) => ({
       id: a.id, date: a.occurred_on, amount: a.amount, dir: 'out' as const, voided: Boolean(a.reversed_at),
@@ -133,7 +141,7 @@ function Movements() {
   )
 }
 
-export function ExpensesPage() {
+function ExpensesPanel() {
   const { business, canOperate } = useBusiness()
   const [period, setPeriod] = usePeriod('month')
   const [adding, setAdding] = useState(false)
@@ -143,8 +151,13 @@ export function ExpensesPage() {
 
   return (
     <div>
-      <PageHeader title="Despesas" subtitle={q.data && `Total no período: ${formatCents(total)}`} actions={canOperate && <Button onClick={() => setAdding(true)}>Registrar despesa</Button>} />
-      <div className="mb-4"><PeriodPicker value={period} onChange={setPeriod} /></div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <PeriodPicker value={period} onChange={setPeriod} />
+          {q.data && <p className="text-sm text-stone-600">Total no período: <strong className="tabular">{formatCents(total)}</strong></p>}
+        </div>
+        {canOperate && <Button onClick={() => setAdding(true)}>Registrar despesa</Button>}
+      </div>
       {q.isLoading && <Loading />}
       {q.error && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
       {q.data?.length === 0 && <EmptyState title="Nenhuma despesa no período" description="Registre gastos como combustível, frete, manutenção e divulgação. O custo das mercadorias compradas não entra aqui." />}
