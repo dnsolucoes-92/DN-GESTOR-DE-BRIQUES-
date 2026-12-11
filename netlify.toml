@@ -1,0 +1,28 @@
+# Netlify: build do SPA (Vite). As variáveis VITE_SUPABASE_URL e
+# VITE_SUPABASE_ANON_KEY são configuradas no painel/API do Netlify (chaves
+# públicas por design). Nunca coloque a service role key ou chaves do Asaas aqui.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Fallback do SPA: rotas do react-router servem o index.html.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), geolocation=(), microphone=(self)"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
