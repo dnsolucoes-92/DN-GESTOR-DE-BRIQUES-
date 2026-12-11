@@ -48,7 +48,7 @@ Estado em 11/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 | Políticas RLS com initplan (`in (select …)`) | ✅ | Evita reavaliação por linha |
 | Listas limitadas (500) com aviso | ✅ | `LimitNotice`; busca é local sobre os 500 mais recentes |
 | Paginação/busca no servidor | ⛔ (P2) | Necessária quando um negócio passar de ~500 itens por lista |
-| Bundle JS | 🟡 | 174 KB gzip, sem divisão por rota (otimização futura) |
+| Bundle JS | 🟡 | 184 KB gzip, sem divisão por rota (otimização futura) |
 
 ## Interface, responsividade e erros
 
@@ -78,7 +78,7 @@ Estado em 11/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 | Lint | ✅ | `npm run lint` (só avisos de fast-refresh, sem efeito em produção) |
 | Build | ✅ | `npm run build` |
 | `npm audit` | ✅ | 0 vulnerabilidades na instalação |
-| Build exige `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` | ✅ | Sem elas o pacote sairia só com a tela de "configure o .env"; agora o build falha com mensagem clara. Bundle: 174 KB gzip (code-splitting por rota é P3) |
+| Build exige `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` | ✅ | Sem elas o pacote sairia só com a tela de "configure o .env"; agora o build falha com mensagem clara. Bundle: 184 KB gzip (code-splitting por rota é P3) |
 | Workflow de CI (`.github/workflows/ci.yml`) | 🟡 | Criado, mas **não executado** no GitHub ainda |
 
 ## Funcionalidades do Documento Mestre
@@ -89,6 +89,9 @@ Estado em 11/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 | Fase 4: painel, navegação, busca, estados vazios, responsividade | ✅ |
 | Contatos | ✅ (módulo opcional) |
 | SaaS self-service: assistente de configuração, segmentos, categorias, módulos opcionais | ✅ (testes de banco + E2E) |
+| Acréscimo de custo na mercadoria (preparação/conserto) | ✅ (9 testes de banco + E2E) |
+| Cadastro de peça por voz ou frase | ✅ (25 testes do interpretador + E2E pelo caminho escrito; microfone real só testável manualmente) |
+| Navegação em 4 itens + botão Novo, Estoque com filtros e lucro previsto | ✅ (E2E desktop e 390×844) |
 | Fotos de mercadorias | ⛔ (P2) — exige Supabase Storage com políticas |
 | Entregas (4.7) | ⛔ (Fase 5) |
 | Relatórios além do painel | ⛔ (Fase 5) |

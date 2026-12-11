@@ -4,6 +4,8 @@ Aplicativo para quem compra mercadorias para revender: registra compras, organiz
 
 **Modelo SaaS (self-service):** qualquer pessoa cria uma conta e, num assistente de 2 passos, monta a estrutura do próprio negócio — nome, o que compra e vende (segmento com categorias sugeridas e editáveis) e módulos opcionais. Por padrão o app mostra só o essencial: **compras, vendas, estoque e o que falta receber/pagar**. *Contatos* e *Despesas* podem ser ligados depois em Configurações (desligar só esconde; nenhum dado é apagado). Cada negócio é isolado dos demais por RLS.
 
+**No dia a dia:** quatro telas — *Início* (lucro, dinheiro em estoque, a receber, a pagar, peças paradas), *Estoque* (custo, preço, lucro previsto, dias parada, botão Vender), *Movimentações* (compras e vendas juntas) e *Dinheiro* — e o botão **+** (Vendi / Comprei / Cadastrar peça). A peça pode ser cadastrada **falando** (“comprei uma bicicleta, paguei 150, gastei 30 com pneu e quero vender a 300”) ou digitando, e o que se gasta para deixá-la vendável entra no **custo** dela (150 + 50 = 200).
+
 > Especificação do produto: Documento Mestre (v1.0). Arquitetura e regras: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Prontidão para produção: [`docs/LAUNCH_CHECKLIST.md`](docs/LAUNCH_CHECKLIST.md).
 
 ## Stack

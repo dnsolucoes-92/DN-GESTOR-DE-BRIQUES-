@@ -19,7 +19,8 @@ O front-end usa apenas a chave pública (anon). **Toda regra de segurança e int
 | --- | --- |
 | `businesses`, `business_members` | Negócio e membros com papel (`owner`, `admin`, `operator`, `viewer`) |
 | `contacts`, `categories` | Cadastros opcionais |
-| `inventory_items` | **Lote de aquisição**: custo histórico próprio, `quantity_on_hand` |
+| `inventory_items` | **Lote de aquisição**: custo histórico próprio, `quantity_on_hand`, `extra_unit_cost` (acréscimos por unidade) |
+| `inventory_cost_additions` | Acréscimos de custo (conserto, peças, limpeza) — append-only, com estorno lógico |
 | `purchases`, `purchase_items` | Compra (rascunho → confirmada → cancelada) e seus itens |
 | `sales`, `sale_items` | Venda; cada item referencia um lote e congela `unit_cost` e o rateio do desconto |
 | `stock_movements` | Toda entrada/saída de estoque (append-only) |
@@ -45,7 +46,8 @@ Resumo do painel: `business_summary(business, from, to)`.
 | Venda ≠ recebimento; compra ≠ pagamento | Saldo = total − soma dos lançamentos não estornados (`v_sales.balance`, `v_purchases.balance`) |
 | Lançamento acima do saldo | Bloqueado em `private.insert_payment`, com a linha da operação travada (`FOR UPDATE`) |
 | Rastreabilidade | Toda alteração de saldo gera `stock_movements` com tipo, operação, data e responsável |
-| Custo histórico | `sale_items.unit_cost` é copiado do lote na confirmação; o custo do lote só pode ser informado se era desconhecido (trigger) |
+| Custo histórico | `sale_items.unit_cost` é copiado do lote na confirmação (aquisição + acréscimos); o custo de aquisição só pode ser informado se era desconhecido (trigger) |
+| Acréscimo de custo | `inventory_cost_add`: o valor é dividido pelas unidades em estoque **naquele momento** e somado a `extra_unit_cost` (capitalizado: vira custo da mercadoria vendida só quando ela vende; não é despesa). Peça sem saldo não recebe acréscimo (a mensagem orienta a lançar despesa). Estorno (`inventory_cost_reverse`) só enquanto o saldo for o mesmo do lançamento, para não distorcer o custo de unidades já vendidas. `inventory_item_register` cadastra a peça e seus gastos numa transação |
 | Desconto | Rateado proporcionalmente entre os itens; o arredondamento fica no item de maior valor (soma exata) |
 | Cancelamento | Preserva o registro, devolve ao estoque (venda) ou retira (compra, só se nada saiu), e **exige** estorno explícito dos lançamentos |
 | Atomicidade | Cada RPC é uma transação; os lotes são travados em ordem de `id` com `FOR NO KEY UPDATE` |
@@ -69,6 +71,10 @@ Por que `FOR NO KEY UPDATE`: inserir `sale_items` segura `KEY SHARE` nos lotes (
 | Recebido, pago | Data do lançamento, desconsiderando estornados |
 | A receber, a pagar, estoque | Posição atual (independe do período) |
 | Resultado operacional estimado | Vendas líquidas − custo dos lotes vendidos − despesas. Itens sem custo informado são sinalizados |
+| Dinheiro em estoque | Saldo × (custo de aquisição + acréscimos). Peças sem custo nenhum ficam de fora e são contadas à parte |
+| Gastos de preparação | Saída de caixa pela data do acréscimo (aparecem em Dinheiro → Entradas e saídas); entram no resultado só via CMV |
+| Lucro previsto (estoque) | Preço anunciado (ou sugerido) − custo total por unidade; não é calculado sem o custo de aquisição |
+| Peça parada | Mais de 30 dias desde `acquired_on`, com saldo |
 
 ## SaaS: configuração self-service
 
@@ -100,6 +106,8 @@ Por que `FOR NO KEY UPDATE`: inserir `sale_items` segura `KEY SHARE` nos lotes (
 - `src/lib/api.ts`: única camada de acesso a dados; erros do Supabase são lançados (nunca há sucesso silencioso).
 - TanStack Query: cache e estados de carregamento/erro; mutações **não** são repetidas automaticamente; após uma mutação, todos os dados são revalidados.
 - `src/lib/errors.ts`: traduz erros técnicos; mensagens de negócio vêm em português das próprias RPCs.
+- Navegação: **Início**, **Estoque**, **Movimentações** (compras + vendas), **Dinheiro** (a receber, a pagar, entradas e saídas, despesas) e o botão **Novo/+** (Vendi, Comprei, Cadastrar peça). Configurações e Contatos ficam fora do menu principal. Endereços antigos (`/vendas`, `/compras`, `/financeiro`, `/despesas`) redirecionam.
+- **Cadastro por voz** (`src/lib/voice-parse.ts` + `VoiceItemEntry`): a Web Speech API do navegador (pt-BR) converte a fala em texto — no Chrome isso passa pelo serviço de reconhecimento do navegador; em navegadores sem suporte a pessoa escreve a frase. A interpretação (compra, valor pago, gastos feitos/previstos, preço/faixa) é determinística, no próprio navegador, sem custo nem chamada a terceiros, e só **preenche o formulário** para conferência.
 
 ## Migrations
 
@@ -110,5 +118,6 @@ Por que `FOR NO KEY UPDATE`: inserir `sale_items` segura `KEY SHARE` nos lotes (
 | `20261207000300_privileges.sql` | Revogação dos privilégios padrão e grants explícitos |
 | `20261210000400_saas_setup.sql` | Segmento e módulos opcionais por negócio, `create_business` com estrutura inicial, exclusão de categoria sem uso |
 | `20261211000500_billing.sql` | Assinatura por negócio, eventos do Asaas, modo somente consulta (`PT402` + RLS de escrita) |
+| `20261212000600_cost_additions.sql` | Acréscimo de custo na mercadoria, cadastro com gastos, custo da venda e resumo com custo total |
 
 Novas tabelas/funções devem incluir seus próprios `revoke`/`grant` na migration que as cria.
