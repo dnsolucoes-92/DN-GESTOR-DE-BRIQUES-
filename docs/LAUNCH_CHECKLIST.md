@@ -6,10 +6,10 @@ Estado em 11/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 
 | # | Item | Estado | Ação |
 | --- | --- | --- | --- |
-| B1 | Projeto Supabase de produção criado e migrations aplicadas | ✅ | Projeto `organizador-de-briques` (sa-east-1, ref `tkwbirhdvrlwaoisxjbm`), criado em 11/12/2026. As 4 migrations foram aplicadas e o esquema foi conferido contra o banco testado (funções, políticas, grants e colunas idênticos por hash). O acesso anônimo à API é recusado (401). |
+| B1 | Projeto Supabase de produção criado e migrations aplicadas | ✅ | Projeto `organizador-de-briques` (sa-east-1, ref `tkwbirhdvrlwaoisxjbm`), criado em 11/12/2026. As 5 migrations (incluindo `billing`) foram aplicadas e o esquema foi conferido contra o banco testado (funções, políticas, grants e colunas idênticos por hash). O acesso anônimo à API é recusado (401). |
 | B2 | Hospedagem do front-end (build estático) | ⛔ | `vercel.json` pronto (fallback de SPA, cabeçalhos, cache). Criar o projeto na Vercel foi recusado (403: falta de permissão no time `dnsolucoes-92`). Falta: criar o projeto pelo painel, importando o repositório, com `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (chave publicável do projeto). |
 | B3 | Auth em produção: confirmação de e-mail, URL do site, SMTP próprio | ⛔ | O SMTP padrão do Supabase tem limite baixo de envios; configurar SMTP próprio antes de abrir cadastro. Também configurar, em Supabase → Authentication → URL Configuration, o *Site URL* e as *Redirect URLs* com o domínio final (necessário para a confirmação de e-mail e para a recuperação de senha). |
-| B4 | Cobrança: assinatura com teste grátis (decidido em 11/12/2026) | ⛔ | Faltam o provedor de pagamento (Stripe, Mercado Pago ou Asaas), o preço e a duração do teste. |
+| B4 | Cobrança: Asaas, R$ 49,90/mês, 14 dias grátis | 🟡 | **Implementado, testado e publicado** em 11/12/2026: migração `billing` aplicada (hashes iguais ao banco testado) e as Edge Functions `billing` e `asaas-webhook` no ar. Sem os segredos, elas respondem 503 (verificado). **Falta (você):** (1) criar conta no Asaas e gerar a chave de API (comece pelo **sandbox**, chave `$aact_hmlg_...`); (2) em Supabase → Edge Functions → Secrets, criar `ASAAS_API_KEY` e `ASAAS_WEBHOOK_TOKEN` (texto aleatório de 32+ caracteres); (3) no Asaas → Integrações → Webhooks, cadastrar `https://tkwbirhdvrlwaoisxjbm.supabase.co/functions/v1/asaas-webhook` com o mesmo token e os eventos de cobrança (`PAYMENT_*`) e de assinatura (`SUBSCRIPTION_*`); (4) fazer uma assinatura de teste no sandbox ponta a ponta; (5) trocar pela chave de produção. Ainda não houve teste contra o Asaas real (só contra um Asaas simulado). |
 | B5 | Termos de uso e política de privacidade (LGPD) para cadastro público | ⛔ | Texto jurídico a definir; o app guarda e-mail e dados comerciais de terceiros (contatos). |
 
 ## Segurança, autenticação e autorização
@@ -48,7 +48,7 @@ Estado em 11/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 | Políticas RLS com initplan (`in (select …)`) | ✅ | Evita reavaliação por linha |
 | Listas limitadas (500) com aviso | ✅ | `LimitNotice`; busca é local sobre os 500 mais recentes |
 | Paginação/busca no servidor | ⛔ (P2) | Necessária quando um negócio passar de ~500 itens por lista |
-| Bundle JS | 🟡 | 173 KB gzip, sem divisão por rota (otimização futura) |
+| Bundle JS | 🟡 | 174 KB gzip, sem divisão por rota (otimização futura) |
 
 ## Interface, responsividade e erros
 
@@ -78,7 +78,7 @@ Estado em 11/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 | Lint | ✅ | `npm run lint` (só avisos de fast-refresh, sem efeito em produção) |
 | Build | ✅ | `npm run build` |
 | `npm audit` | ✅ | 0 vulnerabilidades na instalação |
-| Build exige `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` | ✅ | Sem elas o pacote sairia só com a tela de "configure o .env"; agora o build falha com mensagem clara. Bundle: 173 KB gzip (code-splitting por rota é P3) |
+| Build exige `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` | ✅ | Sem elas o pacote sairia só com a tela de "configure o .env"; agora o build falha com mensagem clara. Bundle: 174 KB gzip (code-splitting por rota é P3) |
 | Workflow de CI (`.github/workflows/ci.yml`) | 🟡 | Criado, mas **não executado** no GitHub ainda |
 
 ## Funcionalidades do Documento Mestre

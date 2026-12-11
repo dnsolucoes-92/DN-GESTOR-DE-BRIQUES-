@@ -76,7 +76,24 @@ Por que `FOR NO KEY UPDATE`: inserir `sale_items` segura `KEY SHARE` nos lotes (
 - **Assistente inicial** (`src/components/SetupWizard.tsx`): nome → segmento (`src/lib/segments.ts`, categorias sugeridas) → categorias editáveis + módulos opcionais. Tudo é criado por **uma única chamada** `create_business(p_name, p_segment, p_categories, p_module_expenses, p_module_contacts)` (transacional; limita 50 categorias; ignora vazias/repetidas). A chamada só com `p_name` continua válida.
 - **Módulos opcionais** (`businesses.module_expenses`, `module_contacts`, padrão `false`): controlam apenas a **interface** (menu, rotas com aviso, cartões do painel). O núcleo — compras, vendas, estoque, a receber/a pagar — é sempre ligado. Desligar não apaga dados, e despesas já registradas continuam entrando no resultado (o painel as mostra se houver valor no período). Alterar módulos/segmento exige papel **admin** (RLS `businesses_update` + grant por coluna).
 - **Categorias**: admins renomeiam/excluem em Configurações. Exclusão só de categoria sem uso — a FK recusa se houver mercadoria ou compra ligada (histórico preservado).
-- **Cobrança/planos**: não implementado (decisão de negócio e de fornecedor pendente).
+- **Cobrança**: assinatura única de R$ 49,90/mês via Asaas, com 14 dias grátis (seção abaixo).
+
+## Cobrança (Asaas)
+
+- **Modelo**: uma assinatura por negócio (`business_subscriptions`). Todo negócio novo nasce em teste (`trial_ends_at = now() + 14 dias`, criado dentro de `create_business`).
+- **Acesso**: `private.business_has_access(b)` = teste vigente **ou** `paid_until + 3 dias de carência > now()`. O **status** (`trialing/active/past_due/canceled`) é informativo; quem decide são as **datas**. Assim, cancelar mantém o acesso até o fim do período pago.
+- **Sem acesso = modo somente consulta**: leitura, gestão de membros e configurações continuam liberadas; escrita de operação é recusada **no servidor**: `assert_role(..., 'operator')` lança `PT402` (HTTP 402 no PostgREST) e as políticas de INSERT/UPDATE de cadastros usam `private.writable_business_ids('operator')`. A interface esconde os botões (`canOperate` considera a assinatura), mas isso é só conforto.
+- **Escrita só pelo servidor**: o navegador lê colunas selecionadas da assinatura (sem `asaas_customer_id`). `billing_link_subscription` e `billing_apply_event` só são executáveis pela `service_role`.
+- **Edge Function `billing`** (JWT obrigatório; `owner`/`admin` checados no servidor):
+  - `checkout`: cria o cliente no Asaas (CPF/CNPJ validado e enviado direto ao Asaas, **não é gravado** no nosso banco), cria a assinatura (`billingType UNDEFINED` = Pix/boleto/cartão à escolha do cliente, `MONTHLY`, 49,90) com 1º vencimento no fim do período coberto (teste ou pago) e devolve o link da fatura. Reaproveita assinatura ativa existente.
+  - `cancel`: remove a assinatura no Asaas e marca `canceled`.
+- **Edge Function `asaas-webhook`** (sem JWT; autenticada pelo header `asaas-access-token` = `ASAAS_WEBHOOK_TOKEN`, comparação em tempo constante). `billing_apply_event` é idempotente (`billing_events`, chave = id do evento):
+  - `PAYMENT_RECEIVED/CONFIRMED` → `active`, `paid_until = max(paid_until, vencimento + 1 mês)` (meia-noite de São Paulo);
+  - `PAYMENT_REFUNDED/CHARGEBACK_REQUESTED` → recua `paid_until` para o vencimento;
+  - `PAYMENT_OVERDUE` → `past_due` (se sem acesso); `SUBSCRIPTION_DELETED/INACTIVATED` → `canceled`.
+  - Erro de banco → 500 (o Asaas reenvia); evento irrecuperável → 200 com `invalid`.
+- **Segredos** (Supabase → Edge Functions → Secrets; nunca no repositório): `ASAAS_API_KEY` (chave com `_hmlg_` usa o sandbox automaticamente), `ASAAS_WEBHOOK_TOKEN`, opcional `ASAAS_API_URL`. Sem eles, as funções respondem 503 (falham fechadas).
+- **Lógica testável**: `supabase/functions/_shared/billing.ts` é TypeScript puro (testado no Vitest); os `index.ts` são só a cola com o Deno.
 
 ## Front-end
 
@@ -92,5 +109,6 @@ Por que `FOR NO KEY UPDATE`: inserir `sale_items` segura `KEY SHARE` nos lotes (
 | `20261207000200_operations.sql` | Cadastros, estoque, compras, vendas, financeiro, views, resumo, RLS |
 | `20261207000300_privileges.sql` | Revogação dos privilégios padrão e grants explícitos |
 | `20261210000400_saas_setup.sql` | Segmento e módulos opcionais por negócio, `create_business` com estrutura inicial, exclusão de categoria sem uso |
+| `20261211000500_billing.sql` | Assinatura por negócio, eventos do Asaas, modo somente consulta (`PT402` + RLS de escrita) |
 
 Novas tabelas/funções devem incluir seus próprios `revoke`/`grant` na migration que as cria.
