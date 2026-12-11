@@ -1,12 +1,12 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { addCost, adjustStock, createCategory, getInventoryItem, listCategories, listCostAdditions, listInventory, listMembers, listMovements, registerInventoryItem, reverseCost, updateInventoryItem } from '../lib/api'
 import { useBusiness } from '../lib/business'
 import { formatDate, formatDateTime, today } from '../lib/dates'
 import { errorMessage } from '../lib/errors'
 import { centsToDecimal, centsToInput, formatCents, parseMoneyToCents, toCents } from '../lib/money'
-import { expectedProfitCents, salePrice } from '../lib/inventory'
+import { daysInStock, expectedProfitCents, isStale, salePrice, STALE_DAYS } from '../lib/inventory'
 import { MOVEMENT_LABELS, type CostAddition, type InventoryItem } from '../lib/types'
 import { newClientRef, useInvalidateAll } from '../components/ops'
 import { VoiceItemEntry } from '../components/VoiceItemEntry'
@@ -51,45 +51,75 @@ export function CategorySelect({ value, onChange }: { value: string; onChange: (
   )
 }
 
+const FILTERS = [
+  { key: 'disponiveis', label: 'Disponíveis' },
+  { key: 'paradas', label: 'Paradas' },
+  { key: 'vendidas', label: 'Vendidas' },
+] as const
+type FilterKey = typeof FILTERS[number]['key']
+
 export function InventoryListPage() {
   const { business, canOperate } = useBusiness()
+  const [params, setParams] = useSearchParams()
+  const filter: FilterKey = FILTERS.find((f) => f.key === params.get('filtro'))?.key ?? 'disponiveis'
   const [search, setSearch] = useState('')
-  const [showEmpty, setShowEmpty] = useState(false)
   const q = useQuery({ queryKey: ['inventory', business.id], queryFn: () => listInventory(business.id) })
+  const now = today()
+
+  const counts = useMemo(() => {
+    const all = q.data ?? []
+    return {
+      disponiveis: all.filter((i) => i.quantity_on_hand > 0).length,
+      paradas: all.filter((i) => isStale(i, now)).length,
+      vendidas: all.filter((i) => i.quantity_on_hand === 0).length,
+    }
+  }, [q.data, now])
 
   const items = useMemo(() => {
     const term = search.trim().toLowerCase()
-    return (q.data ?? []).filter((i) =>
-      (showEmpty || i.quantity_on_hand > 0) &&
+    const list = (q.data ?? []).filter((i) =>
+      (filter === 'disponiveis' ? i.quantity_on_hand > 0 : filter === 'paradas' ? isStale(i, now) : i.quantity_on_hand === 0) &&
       (!term || i.name.toLowerCase().includes(term) || i.category_name?.toLowerCase().includes(term)))
-  }, [q.data, search, showEmpty])
+    // Paradas: as mais antigas primeiro (as que mais precisam de atenção).
+    return filter === 'paradas' ? [...list].sort((a, b) => a.acquired_on.localeCompare(b.acquired_on)) : list
+  }, [q.data, search, filter, now])
 
   const totals = useMemo(() => items.reduce((acc, i) => ({
-    units: acc.units + i.quantity_on_hand, cost: acc.cost + toCents(i.stock_value),
-  }), { units: 0, cost: 0 }), [items])
+    units: acc.units + i.quantity_on_hand,
+    cost: acc.cost + toCents(i.stock_value),
+    potential: acc.potential + toCents(i.potential_value),
+  }), { units: 0, cost: 0, potential: 0 }), [items])
 
   return (
     <div>
-      <PageHeader title="Estoque" subtitle={q.data && `${totals.units} unidade(s) em estoque · custo ${formatCents(totals.cost)}`}
-        actions={canOperate && <LinkButton to="/estoque/novo">Adicionar mercadoria</LinkButton>} />
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <PageHeader title="Estoque"
+        subtitle={q.data && filter !== 'vendidas' && <>{totals.units} unidade(s) · custo {formatCents(totals.cost)}{totals.potential > 0 && <> · pode virar {formatCents(totals.potential)}</>}</>}
+        actions={canOperate && <LinkButton to="/estoque/novo">Cadastrar peça</LinkButton>} />
+      <div role="tablist" aria-label="Filtro do estoque" className="mb-3 flex gap-1 rounded-lg bg-stone-200/60 p-1">
+        {FILTERS.map((f) => (
+          <button key={f.key} role="tab" aria-selected={filter === f.key} title={f.key === 'paradas' ? `Há mais de ${STALE_DAYS} dias no estoque` : undefined}
+            onClick={() => setParams(f.key === 'disponiveis' ? {} : { filtro: f.key }, { replace: true })}
+            className={`flex-1 rounded-md px-2 py-1.5 text-sm font-medium ${filter === f.key ? 'bg-white shadow-xs' : 'text-stone-600'}`}>
+            {f.label}{q.data && <span className="ml-1 text-xs text-stone-500 tabular">{counts[f.key]}</span>}
+          </button>
+        ))}
+      </div>
+      <div className="mb-4">
         <Input type="search" aria-label="Buscar" placeholder="Buscar por nome ou categoria" className="max-w-xs" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <label className="flex items-center gap-2 text-sm text-stone-600">
-          <input type="checkbox" checked={showEmpty} onChange={(e) => setShowEmpty(e.target.checked)} className="size-4 accent-brand-700" />
-          Mostrar sem saldo
-        </label>
       </div>
       {q.isLoading && <Loading />}
       {q.error && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
       {q.data && items.length === 0 && (
         q.data.length === 0
-          ? <EmptyState title="Seu estoque está vazio" description="Registre uma compra ou adicione mercadorias que você já tem."
-              action={canOperate && <div className="flex justify-center gap-2"><LinkButton to="/compras/nova" variant="secondary">Registrar compra</LinkButton><LinkButton to="/estoque/novo">Adicionar mercadoria</LinkButton></div>} />
-          : <EmptyState title="Nada encontrado" description="Ajuste a busca ou mostre as mercadorias sem saldo." />
+          ? <EmptyState title="Seu estoque está vazio" description="Cadastre as peças que você tem — dá para falar em vez de digitar."
+              action={canOperate && <div className="flex justify-center gap-2"><LinkButton to="/compras/nova" variant="secondary">Registrar compra</LinkButton><LinkButton to="/estoque/novo">Cadastrar peça</LinkButton></div>} />
+          : search.trim()
+            ? <EmptyState title="Nada encontrado" description="Tente outro nome ou categoria." />
+            : <EmptyState title={filter === 'paradas' ? `Nenhuma peça parada há mais de ${STALE_DAYS} dias` : filter === 'vendidas' ? 'Nenhuma peça vendida ainda' : 'Nenhuma peça disponível'} />
       )}
       {items.length > 0 && (
         <ul className="grid gap-2">
-          {items.map((i) => <InventoryRow key={i.id} item={i} />)}
+          {items.map((i) => <InventoryRow key={i.id} item={i} today={now} canSell={canOperate} />)}
         </ul>
       )}
       {q.data && <LimitNotice count={q.data.length} />}
@@ -97,25 +127,34 @@ export function InventoryListPage() {
   )
 }
 
-function InventoryRow({ item: i }: { item: InventoryItem }) {
+function InventoryRow({ item: i, today: now, canSell }: { item: InventoryItem; today: string; canSell: boolean }) {
   const price = salePrice(i)
-  const profit = i.quantity_on_hand > 0 ? expectedProfitCents(i) : null
+  const available = i.quantity_on_hand > 0
+  const profit = available ? expectedProfitCents(i) : null
+  const days = daysInStock(i.acquired_on, now)
+  const stale = isStale(i, now)
   return (
-    <li>
-      <Link to={`/estoque/${i.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3 hover:border-stone-300">
+    <li className="flex min-w-0 items-stretch rounded-xl border border-stone-200 bg-white hover:border-stone-300">
+      <Link to={`/estoque/${i.id}`} className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3">
         <div className="min-w-0">
-          <p className="truncate font-medium">{i.name}</p>
-          <p className="truncate text-xs text-stone-500">
+          <p className="line-clamp-2 font-medium break-words">{i.name}</p>
+          <p className="text-xs text-stone-500">
             {i.category_name && <>{i.category_name} · </>}
-            Custo {i.unit_total_cost == null ? 'não informado' : <Money value={i.unit_total_cost} />} · {formatDate(i.acquired_on)}
+            Custo {i.unit_total_cost == null ? 'não informado' : <Money value={i.unit_total_cost} />}
+            {available && <> · <span className={stale ? 'font-medium text-amber-700' : ''}>{days === 0 ? 'entrou hoje' : `${days} dia${days === 1 ? '' : 's'} parada`}</span></>}
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="text-sm font-semibold tabular">{i.quantity_on_hand} un.</p>
-          {price ? <p className="text-xs text-stone-500">Venda <Money value={price} /></p> : i.quantity_on_hand === 0 && <Badge>Sem saldo</Badge>}
+          <p className="text-sm font-semibold tabular">{available ? `${i.quantity_on_hand} un.` : <Badge>Sem saldo</Badge>}</p>
+          {price && <p className="text-xs text-stone-500">Venda <Money value={price} /></p>}
           {profit != null && <p className={`text-xs font-medium tabular ${profit >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>Lucro {formatCents(profit)}</p>}
         </div>
       </Link>
+      {canSell && available && !i.archived_at && (
+        <div className="flex items-center border-l border-stone-100 pr-3 pl-2">
+          <LinkButton to={`/vendas/nova?item=${i.id}`} variant="secondary" className="px-3">Vender</LinkButton>
+        </div>
+      )}
     </li>
   )
 }

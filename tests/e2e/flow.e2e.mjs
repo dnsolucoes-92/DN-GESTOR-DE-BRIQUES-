@@ -101,7 +101,7 @@ try {
   await page.goto(`${BASE}/estoque`)
   await page.getByText('Bicicleta Caloi').waitFor()
   t = await text(page)
-  assert.match(t, /11 unidade\(s\) em estoque · custo R\$\s350,00/)
+  assert.match(t, /11 unidade\(s\) · custo R\$\s350,00/)
   step('estoque com 11 unidades e custo 350')
   await shot(page, '04-estoque')
 
@@ -180,8 +180,19 @@ try {
   assert.match(t, /Estornado: Comprador desistiu/)
   step('venda cancelada com estorno e devolução ao estoque')
   await page.goto(`${BASE}/estoque`)
-  await page.getByText(/11 unidade\(s\) em estoque/).waitFor()
+  await page.getByText(/11 unidade\(s\) ·/).waitFor()
   step('estoque voltou a 11 unidades')
+  // Estoque como centro: filtros e Vender direto da lista
+  await page.getByRole('tab', { name: /Vendidas/ }).click()
+  await page.getByText('Nenhuma peça vendida ainda').waitFor()
+  await page.getByRole('tab', { name: /Paradas/ }).click()
+  await page.getByText(/Nenhuma peça parada há mais de 30 dias/).waitFor()
+  await page.getByRole('tab', { name: /Disponíveis/ }).click()
+  await page.getByRole('listitem').filter({ hasText: 'Camiseta' }).getByRole('link', { name: 'Vender' }).click()
+  await page.getByRole('heading', { name: 'Registrar venda' }).waitFor()
+  assert.match(await text(page), /Camiseta/)
+  step('estoque: filtros Disponíveis/Paradas/Vendidas e Vender direto da linha')
+  await page.goto(`${BASE}/estoque`)
 
   // Histórico de movimentações do lote
   await page.getByText('Bicicleta Caloi').click()
@@ -273,6 +284,10 @@ try {
   step('venda iniciada vazia volta ao padrão "Recebeu tudo" ao adicionar itens')
   const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
   assert.equal(overflow, false, 'layout mobile com rolagem horizontal')
+  await mobile.goto(`${BASE}/estoque`)
+  await mobile.getByRole('link', { name: 'Vender' }).first().waitFor()
+  await shot(mobile, '10b-mobile-estoque')
+  assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, 'estoque no celular com rolagem horizontal')
   step('login e layout mobile sem rolagem horizontal')
 
   // Recuperação de senha: link gerado pela API admin do GoTrue (o mesmo do e-mail)
@@ -356,7 +371,10 @@ try {
   psql(`update business_subscriptions set trial_ends_at = now() - interval '1 day' where asaas_subscription_id = '${subAsaas.id}'`)
   await ana.goto(`${BASE}/estoque`)
   await ana.getByText('Modo somente consulta.').waitFor()
-  assert.equal(await ana.getByRole('link', { name: 'Adicionar mercadoria' }).count(), 0, 'botões de escrita deveriam sumir')
+  await ana.getByRole('listitem').first().waitFor()
+  assert.equal(await ana.getByRole('link', { name: 'Cadastrar peça' }).count(), 0, 'botões de escrita deveriam sumir')
+  assert.equal(await ana.getByRole('link', { name: 'Vender' }).count(), 0, 'Vender deveria sumir em modo consulta')
+  assert.equal(await ana.getByRole('button', { name: 'Novo', exact: true }).count(), 0, 'Novo deveria sumir em modo consulta')
   const blocked = await ana.evaluate(async () => {
     const key = Object.keys(localStorage).find((k) => k.includes('auth-token'))
     const token = JSON.parse(localStorage.getItem(key)).access_token
