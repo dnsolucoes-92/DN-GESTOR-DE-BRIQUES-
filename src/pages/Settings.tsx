@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { addMember, createBusiness, listMembers, removeMember, renameBusiness, updateMemberRole } from '../lib/api'
+import { addMember, createCategory, deleteCategory, listCategories, listMembers, removeMember, renameCategory, updateBusiness, updateMemberRole } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useBusiness } from '../lib/business'
 import { errorMessage } from '../lib/errors'
 import { ROLE_LABELS, type Role } from '../lib/types'
 import { useInvalidateAll } from '../components/ops'
-import { Alert, Button, Card, ErrorState, Field, Input, Loading, PageHeader, Select } from '../components/ui'
+import { Alert, Button, Card, ErrorState, Field, Input, Loading, Modal, PageHeader, Select } from '../components/ui'
+import { SetupWizard, Toggle } from '../components/SetupWizard'
 
 const ROLE_HELP: Record<Role, string> = {
   owner: 'Controle total, inclusive dos membros.',
@@ -20,9 +21,8 @@ export function SettingsPage() {
   const { session } = useAuth()
   const invalidate = useInvalidateAll()
   const [name, setName] = useState(business.name)
-  const [newBiz, setNewBiz] = useState('')
-  const rename = useMutation({ mutationFn: () => renameBusiness(business.id, name.trim()), onSuccess: invalidate })
-  const create = useMutation({ mutationFn: () => createBusiness(newBiz.trim()), onSuccess: async (id) => { await invalidate(); select(id); setNewBiz('') } })
+  const [creating, setCreating] = useState(false)
+  const rename = useMutation({ mutationFn: () => updateBusiness(business.id, { name: name.trim() }), onSuccess: invalidate })
 
   return (
     <div className="flex max-w-2xl flex-col gap-4">
@@ -36,16 +36,105 @@ export function SettingsPage() {
         {rename.error && <div className="mt-2"><Alert>{errorMessage(rename.error)}</Alert></div>}
         {rename.isSuccess && <p className="mt-2 text-sm text-emerald-700">Nome atualizado.</p>}
       </Card>
+      <Modules />
+      <Categories />
       <Members />
       <Card>
-        <h2 className="mb-3 font-semibold">Criar outro negócio</h2>
-        <form className="flex items-end gap-2" onSubmit={(e: FormEvent) => { e.preventDefault(); create.mutate() }}>
-          <div className="flex-1"><Field label="Nome do novo negócio">{(id) => <Input id={id} value={newBiz} maxLength={120} onChange={(e) => setNewBiz(e.target.value)} />}</Field></div>
-          <Button type="submit" variant="secondary" loading={create.isPending} disabled={!newBiz.trim()}>Criar</Button>
-        </form>
-        {create.error && <div className="mt-2"><Alert>{errorMessage(create.error)}</Alert></div>}
+        <h2 className="font-semibold">Outro negócio</h2>
+        <p className="mt-1 mb-3 text-sm text-stone-500">Cada negócio tem estoque, vendas e dinheiro separados. Você troca entre eles no menu.</p>
+        <Button variant="secondary" onClick={() => setCreating(true)}>Criar outro negócio</Button>
       </Card>
+      <Modal open={creating} title="Novo negócio" onClose={() => setCreating(false)}>
+        {creating && <SetupWizard onCancel={() => setCreating(false)} onCreated={async (id) => { await invalidate(); select(id); setCreating(false) }} />}
+      </Modal>
     </div>
+  )
+}
+
+type ModuleKey = 'module_expenses' | 'module_contacts'
+
+function Modules() {
+  const { business, modules, canAdmin } = useBusiness()
+  const invalidate = useInvalidateAll()
+  // Estado otimista: o interruptor responde na hora; volta atrás se o servidor recusar.
+  const [pending, setPending] = useState<Partial<Record<ModuleKey, boolean>>>({})
+  const save = useMutation({
+    mutationFn: (v: { key: ModuleKey; value: boolean }) => updateBusiness(business.id, { [v.key]: v.value }),
+    onMutate: (v) => setPending((p) => ({ ...p, [v.key]: v.value })),
+    onSettled: async (_d, _e, v) => {
+      await invalidate()
+      setPending((p) => { const next = { ...p }; delete next[v.key]; return next })
+    },
+  })
+  const value = (key: ModuleKey, current: boolean) => pending[key] ?? current
+  return (
+    <Card>
+      <h2 className="font-semibold">O que você controla</h2>
+      <p className="mt-1 mb-3 text-sm text-stone-500">
+        Compras, vendas, estoque e o que falta receber/pagar estão sempre ligados. Desligar um módulo só o esconde do menu — nenhum dado é apagado.
+      </p>
+      <div className="flex flex-col gap-2">
+        <Toggle label="Contatos" hint="Agenda de clientes e fornecedores com histórico." checked={value('module_contacts', modules.contacts)}
+          disabled={!canAdmin || save.isPending} onChange={(v) => save.mutate({ key: 'module_contacts', value: v })} />
+        <Toggle label="Despesas" hint="Gastos do negócio (frete, aluguel, anúncios) no resultado." checked={value('module_expenses', modules.expenses)}
+          disabled={!canAdmin || save.isPending} onChange={(v) => save.mutate({ key: 'module_expenses', value: v })} />
+      </div>
+      {!canAdmin && <p className="mt-2 text-xs text-stone-500">Somente administradores podem alterar.</p>}
+      {save.error && <div className="mt-2"><Alert>{errorMessage(save.error)}</Alert></div>}
+    </Card>
+  )
+}
+
+function Categories() {
+  const { business, canAdmin, canOperate } = useBusiness()
+  const invalidate = useInvalidateAll()
+  const q = useQuery({ queryKey: ['categories', business.id], queryFn: () => listCategories(business.id) })
+  const [newName, setNewName] = useState('')
+  const [editing, setEditing] = useState<{ id: string; name: string }>()
+  const add = useMutation({ mutationFn: () => createCategory(business.id, newName.trim()), onSuccess: () => { invalidate(); setNewName('') } })
+  const rename = useMutation({ mutationFn: (v: { id: string; name: string }) => renameCategory(v.id, v.name.trim()), onSuccess: () => { invalidate(); setEditing(undefined) } })
+  const remove = useMutation({ mutationFn: (id: string) => deleteCategory(id), onSuccess: invalidate })
+  const error = add.error ?? rename.error ?? remove.error
+
+  return (
+    <Card>
+      <h2 className="font-semibold">Categorias do estoque</h2>
+      <p className="mt-1 mb-3 text-sm text-stone-500">Categorias em uso por mercadorias não podem ser excluídas, só renomeadas.</p>
+      {q.isLoading && <Loading />}
+      {q.error && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
+      {q.data && q.data.length === 0 && <p className="text-sm text-stone-500">Nenhuma categoria ainda.</p>}
+      <ul className="divide-y divide-stone-100">
+        {q.data?.map((c) => (
+          <li key={c.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+            {editing?.id === c.id ? (
+              <form className="flex flex-1 gap-2" onSubmit={(e: FormEvent) => { e.preventDefault(); rename.mutate(editing) }}>
+                <Input aria-label={`Novo nome para ${c.name}`} value={editing.name} maxLength={60} autoFocus onChange={(e) => setEditing({ id: c.id, name: e.target.value })} />
+                <Button type="submit" variant="secondary" loading={rename.isPending} disabled={!editing.name.trim()}>Salvar</Button>
+                <Button type="button" variant="ghost" onClick={() => setEditing(undefined)}>Cancelar</Button>
+              </form>
+            ) : (
+              <>
+                <span className="truncate">{c.name}</span>
+                {canAdmin && (
+                  <div className="flex gap-1">
+                    <Button variant="ghost" className="text-xs" onClick={() => { rename.reset(); setEditing({ id: c.id, name: c.name }) }}>Renomear</Button>
+                    <Button variant="ghost" className="text-xs" disabled={remove.isPending}
+                      onClick={() => window.confirm(`Excluir a categoria "${c.name}"?`) && remove.mutate(c.id)}>Excluir</Button>
+                  </div>
+                )}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {canOperate && (
+        <form className="mt-3 flex gap-2 border-t border-stone-200 pt-3" onSubmit={(e: FormEvent) => { e.preventDefault(); add.mutate() }}>
+          <Input aria-label="Nova categoria" placeholder="Nova categoria" maxLength={60} value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <Button type="submit" variant="secondary" loading={add.isPending} disabled={!newName.trim()}>Adicionar</Button>
+        </form>
+      )}
+      {error && <div className="mt-2"><Alert>{errorMessage(error)}</Alert></div>}
+    </Card>
   )
 }
 

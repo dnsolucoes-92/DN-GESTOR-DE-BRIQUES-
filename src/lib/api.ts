@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 import type {
-  Category, Contact, Expense, InventoryItem, Member, Membership, Payment, Purchase, PurchaseItem,
+  Business, Category, Contact, Expense, InventoryItem, Member, Membership, Payment, Purchase, PurchaseItem,
   Role, Sale, SaleItem, StockMovement, Summary,
 } from './types'
 
@@ -15,14 +15,28 @@ const LIST_LIMIT = 500
 // ---------- Negócios e membros ----------
 export async function listMemberships(userId: string): Promise<Membership[]> {
   return unwrap(await supabase.from('business_members')
-    .select('business_id, role, businesses(id, name, created_at)')
+    .select('business_id, role, businesses(id, name, created_at, segment, module_expenses, module_contacts)')
     .eq('user_id', userId)) as unknown as Membership[]
 }
-export async function createBusiness(name: string): Promise<string> {
-  return unwrap(await supabase.rpc('create_business', { p_name: name })) as string
+export interface BusinessSetup {
+  name: string
+  segment?: string | null
+  categories?: string[]
+  moduleExpenses?: boolean
+  moduleContacts?: boolean
 }
-export async function renameBusiness(id: string, name: string) {
-  unwrap(await supabase.from('businesses').update({ name }).eq('id', id))
+/** Cria o negócio já com a estrutura inicial (categorias e módulos), numa única transação. */
+export async function createBusiness(setup: BusinessSetup): Promise<string> {
+  return unwrap(await supabase.rpc('create_business', {
+    p_name: setup.name,
+    p_segment: setup.segment ?? null,
+    p_categories: setup.categories ?? [],
+    p_module_expenses: setup.moduleExpenses ?? false,
+    p_module_contacts: setup.moduleContacts ?? false,
+  })) as string
+}
+export async function updateBusiness(id: string, data: Partial<Pick<Business, 'name' | 'segment' | 'module_expenses' | 'module_contacts'>>) {
+  unwrap(await supabase.from('businesses').update(data).eq('id', id))
 }
 export async function listMembers(businessId: string): Promise<Member[]> {
   return unwrap(await supabase.rpc('list_business_members', { p_business_id: businessId })) as Member[]
@@ -61,6 +75,13 @@ export async function listCategories(businessId: string): Promise<Category[]> {
 }
 export async function createCategory(businessId: string, name: string): Promise<Category> {
   return unwrap(await supabase.from('categories').insert({ business_id: businessId, name }).select().single()) as Category
+}
+export async function renameCategory(id: string, name: string) {
+  unwrap(await supabase.from('categories').update({ name }).eq('id', id))
+}
+/** Só exclui categoria sem uso: o banco recusa (FK) se houver mercadoria ou compra ligada. */
+export async function deleteCategory(id: string) {
+  unwrap(await supabase.from('categories').delete().eq('id', id))
 }
 
 // ---------- Estoque ----------

@@ -8,12 +8,18 @@ const MAIN = [
   { to: '/vendas', label: 'Vendas', icon: 'M3 3h2l2 12h12l2-8H6M9 20a1 1 0 100-2 1 1 0 000 2zm9 0a1 1 0 100-2 1 1 0 000 2z' },
   { to: '/compras', label: 'Compras', icon: 'M4 7h16l-1 13H5zM8 7V5a4 4 0 018 0v2' },
 ]
-const MORE = [
+type NavItem = { to: string; label: string; icon: string; module?: 'expenses' | 'contacts' }
+const MORE: NavItem[] = [
   { to: '/financeiro', label: 'Financeiro', icon: 'M3 6h18v12H3zM3 10h18M7 15h3' },
-  { to: '/despesas', label: 'Despesas', icon: 'M12 3v18M17 7H9.5a2.5 2.5 0 000 5h5a2.5 2.5 0 010 5H6' },
-  { to: '/contatos', label: 'Contatos', icon: 'M16 19v-1a4 4 0 00-8 0v1M12 11a3 3 0 100-6 3 3 0 000 6z' },
+  { to: '/despesas', label: 'Despesas', module: 'expenses', icon: 'M12 3v18M17 7H9.5a2.5 2.5 0 000 5h5a2.5 2.5 0 010 5H6' },
+  { to: '/contatos', label: 'Contatos', module: 'contacts', icon: 'M16 19v-1a4 4 0 00-8 0v1M12 11a3 3 0 100-6 3 3 0 000 6z' },
   { to: '/configuracoes', label: 'Configurações', icon: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z' },
 ]
+
+function useMoreItems() {
+  const { modules } = useBusiness()
+  return MORE.filter((i) => !i.module || modules[i.module])
+}
 
 function Icon({ d }: { d: string }) {
   return (
@@ -25,6 +31,7 @@ function Icon({ d }: { d: string }) {
 
 export function Layout() {
   const { business, businesses, select } = useBusiness()
+  const more = useMoreItems()
   const navCls = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-brand-50 text-brand-800' : 'text-stone-600 hover:bg-stone-100'}`
 
@@ -34,7 +41,7 @@ export function Layout() {
         <p className="px-3 text-xs font-semibold tracking-wide text-brand-700 uppercase">Organizador de Briques</p>
         <BusinessSwitcher current={business.id} businesses={businesses} onSelect={select} />
         <nav className="mt-4 flex flex-col gap-1" aria-label="Principal">
-          {[...MAIN, ...MORE].map((i) => (
+          {[...MAIN, ...more].map((i) => (
             <NavLink key={i.to} to={i.to} end={i.to === '/'} className={navCls}><Icon d={i.icon} />{i.label}</NavLink>
           ))}
         </nav>
@@ -63,11 +70,12 @@ export function Layout() {
 }
 
 export function MorePage() {
+  const more = useMoreItems()
   return (
     <div>
       <h1 className="mb-4 text-2xl font-semibold">Mais</h1>
       <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white">
-        {MORE.map((i) => (
+        {more.map((i) => (
           <li key={i.to}><NavLink to={i.to} className="flex items-center gap-3 px-4 py-3 text-stone-800"><Icon d={i.icon} />{i.label}</NavLink></li>
         ))}
         <li><button onClick={() => supabase.auth.signOut()} className="w-full px-4 py-3 text-left text-stone-500">Sair</button></li>

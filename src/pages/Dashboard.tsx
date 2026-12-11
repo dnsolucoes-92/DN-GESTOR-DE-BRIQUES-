@@ -8,13 +8,15 @@ import { PeriodPicker, usePeriod } from '../components/ops'
 import { ErrorState, LinkButton, Loading, PageHeader, Stat } from '../components/ui'
 
 export function DashboardPage() {
-  const { business, canOperate } = useBusiness()
+  const { business, canOperate, modules } = useBusiness()
   const [period, setPeriod] = usePeriod('month')
   const q = useQuery({
     queryKey: ['summary', business.id, period.from, period.to],
     queryFn: () => getSummary(business.id, period.from, period.to),
   })
   const s = q.data
+  // Despesas entram no resultado sempre que existirem, mesmo com o módulo desligado.
+  const showExpenses = modules.expenses || (s != null && toCents(s.expenses_total) !== 0)
 
   return (
     <div>
@@ -32,6 +34,7 @@ export function DashboardPage() {
       {q.error && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
       {s && (
         <div className="flex flex-col gap-6">
+          {canOperate && s.sales_count === 0 && s.purchases_count === 0 && s.stock_units === 0 && toCents(s.receivable) === 0 && <FirstSteps />}
           <section aria-labelledby="h-periodo">
             <h2 id="h-periodo" className="mb-2 text-sm font-semibold text-stone-600">No período</h2>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -41,11 +44,11 @@ export function DashboardPage() {
               <Stat label="Pago" value={formatMoney(s.paid)} hint="Pagamentos de compras" />
               <Stat label="Custo do que foi vendido" value={formatMoney(s.cogs)}
                 hint={s.unknown_cost_items > 0 ? `${s.unknown_cost_items} item(ns) sem custo informado` : 'Custo dos lotes vendidos'} />
-              <Stat label="Despesas" value={formatMoney(s.expenses_total)} />
-              <Stat label="Resultado estimado" value={formatMoney(s.operating_result)}
+              {showExpenses && <Stat label="Despesas" value={formatMoney(s.expenses_total)} />}
+              <Stat label={showExpenses ? 'Resultado estimado' : 'Lucro estimado'} value={formatMoney(s.operating_result)}
                 tone={toCents(s.operating_result) >= 0 ? 'positive' : 'negative'}
-                hint="Vendas − custo das mercadorias − despesas" />
-              <Stat label="Margem bruta" value={formatMoney(s.gross_margin)} hint="Vendas − custo das mercadorias" />
+                hint={showExpenses ? 'Vendas − custo das mercadorias − despesas' : 'Vendas − custo das mercadorias'} />
+              {showExpenses && <Stat label="Margem bruta" value={formatMoney(s.gross_margin)} hint="Vendas − custo das mercadorias" />}
             </div>
           </section>
 
@@ -61,10 +64,28 @@ export function DashboardPage() {
           </section>
 
           <p className="text-xs text-stone-500">
-            O resultado é uma estimativa operacional (vendas pela data da venda, custo histórico dos lotes vendidos e despesas do período). Não substitui a apuração contábil.
+            O resultado é uma estimativa operacional (vendas pela data da venda, custo histórico dos lotes vendidos{showExpenses && ' e despesas do período'}). Não substitui a apuração contábil.
           </p>
         </div>
       )}
     </div>
+  )
+}
+
+/** Mostrado enquanto o negócio ainda está vazio: o caminho mais curto até a primeira venda. */
+function FirstSteps() {
+  return (
+    <section aria-labelledby="h-comece" className="rounded-xl border border-brand-600/30 bg-brand-50 p-4">
+      <h2 id="h-comece" className="font-semibold text-brand-800">Comece por aqui</h2>
+      <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5 text-sm text-stone-700">
+        <li><b>Registre o que você comprou</b> — o custo de cada mercadoria fica guardado para calcular o lucro.</li>
+        <li>Já tem mercadoria parada? <b>Cadastre direto no estoque</b>, com ou sem custo.</li>
+        <li><b>Registre cada venda</b> — o estoque baixa sozinho e você vê o lucro e quem ainda te deve.</li>
+      </ol>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <LinkButton to="/compras/nova">Registrar compra</LinkButton>
+        <LinkButton to="/estoque/novo" variant="secondary">Cadastrar no estoque</LinkButton>
+      </div>
+    </section>
   )
 }

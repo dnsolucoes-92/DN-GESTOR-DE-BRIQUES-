@@ -70,6 +70,14 @@ Por que `FOR NO KEY UPDATE`: inserir `sale_items` segura `KEY SHARE` nos lotes (
 | A receber, a pagar, estoque | Posição atual (independe do período) |
 | Resultado operacional estimado | Vendas líquidas − custo dos lotes vendidos − despesas. Itens sem custo informado são sinalizados |
 
+## SaaS: configuração self-service
+
+- **Inquilino = negócio** (`businesses`). Cada conta pode criar até 20 negócios; todo dado de negócio é isolado por RLS (`business_id in member_business_ids(...)`).
+- **Assistente inicial** (`src/components/SetupWizard.tsx`): nome → segmento (`src/lib/segments.ts`, categorias sugeridas) → categorias editáveis + módulos opcionais. Tudo é criado por **uma única chamada** `create_business(p_name, p_segment, p_categories, p_module_expenses, p_module_contacts)` (transacional; limita 50 categorias; ignora vazias/repetidas). A chamada só com `p_name` continua válida.
+- **Módulos opcionais** (`businesses.module_expenses`, `module_contacts`, padrão `false`): controlam apenas a **interface** (menu, rotas com aviso, cartões do painel). O núcleo — compras, vendas, estoque, a receber/a pagar — é sempre ligado. Desligar não apaga dados, e despesas já registradas continuam entrando no resultado (o painel as mostra se houver valor no período). Alterar módulos/segmento exige papel **admin** (RLS `businesses_update` + grant por coluna).
+- **Categorias**: admins renomeiam/excluem em Configurações. Exclusão só de categoria sem uso — a FK recusa se houver mercadoria ou compra ligada (histórico preservado).
+- **Cobrança/planos**: não implementado (decisão de negócio e de fornecedor pendente).
+
 ## Front-end
 
 - `src/lib/api.ts`: única camada de acesso a dados; erros do Supabase são lançados (nunca há sucesso silencioso).
@@ -83,5 +91,6 @@ Por que `FOR NO KEY UPDATE`: inserir `sale_items` segura `KEY SHARE` nos lotes (
 | `20261207000100_foundation.sql` | Negócios, membros, helpers de autorização e validação |
 | `20261207000200_operations.sql` | Cadastros, estoque, compras, vendas, financeiro, views, resumo, RLS |
 | `20261207000300_privileges.sql` | Revogação dos privilégios padrão e grants explícitos |
+| `20261210000400_saas_setup.sql` | Segmento e módulos opcionais por negócio, `create_business` com estrutura inicial, exclusão de categoria sem uso |
 
 Novas tabelas/funções devem incluir seus próprios `revoke`/`grant` na migration que as cria.

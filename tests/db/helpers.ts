@@ -53,7 +53,7 @@ export async function rpc<T = unknown>(
   const sql = `select public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')}) as result`
   const values = names.map((n) => {
     const v = args[n]
-    return v !== null && typeof v === 'object' ? JSON.stringify(v) : v
+    return v !== null && typeof v === 'object' && !Array.isArray(v) ? JSON.stringify(v) : v
   })
   const rows = await asUser<{ result: T }>(db, userId, sql, values)
   return rows[0].result

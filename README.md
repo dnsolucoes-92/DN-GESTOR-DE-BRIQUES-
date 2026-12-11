@@ -2,6 +2,8 @@
 
 Aplicativo para quem compra mercadorias para revender: registra compras, organiza o estoque por lotes (com custo histórico), registra vendas, controla o que falta receber e pagar, despesas e o resultado do negócio.
 
+**Modelo SaaS (self-service):** qualquer pessoa cria uma conta e, num assistente de 2 passos, monta a estrutura do próprio negócio — nome, o que compra e vende (segmento com categorias sugeridas e editáveis) e módulos opcionais. Por padrão o app mostra só o essencial: **compras, vendas, estoque e o que falta receber/pagar**. *Contatos* e *Despesas* podem ser ligados depois em Configurações (desligar só esconde; nenhum dado é apagado). Cada negócio é isolado dos demais por RLS.
+
 > Especificação do produto: Documento Mestre (v1.0). Arquitetura e regras: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Prontidão para produção: [`docs/LAUNCH_CHECKLIST.md`](docs/LAUNCH_CHECKLIST.md).
 
 ## Stack
@@ -21,7 +23,7 @@ Aplicativo para quem compra mercadorias para revender: registra compras, organiz
    - colando cada arquivo, em ordem, no SQL Editor.
 3. Em *Authentication → Providers*, mantenha o login por e-mail habilitado. Recomenda-se manter a confirmação de e-mail ligada em produção.
 4. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (apenas a chave **anon**).
-5. `npm install` e `npm run dev`.
+5. `npm install` e `npm run dev`. O `npm run build` exige as duas variáveis definidas (no `.env.local` ou no ambiente do provedor de hospedagem) e falha sem elas.
 
 ## Scripts
 

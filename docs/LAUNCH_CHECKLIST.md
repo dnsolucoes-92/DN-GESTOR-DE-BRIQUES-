@@ -1,6 +1,6 @@
 # Checklist de lançamento
 
-Estado em 10/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificação parcial · ⛔ pendente/bloqueador · ➖ fora do escopo do MVP.
+Estado em 11/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificação parcial · ⛔ pendente/bloqueador · ➖ fora do escopo do MVP.
 
 ## Bloqueadores de lançamento
 
@@ -9,6 +9,8 @@ Estado em 10/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 | B1 | Projeto Supabase de produção criado e migrations aplicadas | ⛔ | Requer decisão/conta do responsável. Nenhuma migration foi aplicada em ambiente remoto. |
 | B2 | Hospedagem do front-end (build estático) | ⛔ | Escolher provedor (Vercel, Netlify, Cloudflare Pages…) e configurar as variáveis `VITE_SUPABASE_*`. Configurar fallback de SPA (todas as rotas → `index.html`). |
 | B3 | Auth em produção: confirmação de e-mail, URL do site, SMTP próprio | ⛔ | O SMTP padrão do Supabase tem limite baixo de envios; configurar SMTP próprio antes de abrir cadastro. |
+| B4 | Cobrança/planos do SaaS (preço, período de teste, provedor de pagamento) | ⛔ | Decisão de negócio e compromisso externo — aguardando definição do responsável. Sem isso o app funciona como gratuito/sem limite além de 20 negócios por conta. |
+| B5 | Termos de uso e política de privacidade (LGPD) para cadastro público | ⛔ | Texto jurídico a definir; o app guarda e-mail e dados comerciais de terceiros (contatos). |
 
 ## Segurança, autenticação e autorização
 
@@ -76,6 +78,7 @@ Estado em 10/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 | Lint | ✅ | `npm run lint` (só avisos de fast-refresh, sem efeito em produção) |
 | Build | ✅ | `npm run build` |
 | `npm audit` | ✅ | 0 vulnerabilidades na instalação |
+| Build exige `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` | ✅ | Sem elas o pacote sairia só com a tela de "configure o .env"; agora o build falha com mensagem clara. Bundle: 173 KB gzip (code-splitting por rota é P3) |
 | Workflow de CI (`.github/workflows/ci.yml`) | 🟡 | Criado, mas **não executado** no GitHub ainda |
 
 ## Funcionalidades do Documento Mestre
@@ -84,7 +87,8 @@ Estado em 10/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 | --- | --- |
 | Fases 1–3: fundação, compras, estoque, vendas, financeiro, estornos, despesas | ✅ |
 | Fase 4: painel, navegação, busca, estados vazios, responsividade | ✅ |
-| Contatos | ✅ |
+| Contatos | ✅ (módulo opcional) |
+| SaaS self-service: assistente de configuração, segmentos, categorias, módulos opcionais | ✅ (testes de banco + E2E) |
 | Fotos de mercadorias | ⛔ (P2) — exige Supabase Storage com políticas |
 | Entregas (4.7) | ⛔ (Fase 5) |
 | Relatórios além do painel | ⛔ (Fase 5) |

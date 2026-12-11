@@ -1,14 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { createBusiness } from '../lib/api'
 import { errorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import { Alert, Button, Field, Input } from '../components/ui'
+import { SetupWizard } from '../components/SetupWizard'
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
   return (
     <div className="flex min-h-dvh items-center justify-center p-4">
-      <div className="w-full max-w-sm">
+      <div className={`w-full ${wide ? 'max-w-md' : 'max-w-sm'}`}>
         <p className="mb-6 text-center text-sm font-semibold tracking-wide text-brand-700 uppercase">Organizador de Briques</p>
         <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">{children}</div>
       </div>
@@ -48,7 +48,7 @@ export function LoginPage() {
   return (
     <Shell>
       <h1 className="text-xl font-semibold">{mode === 'signin' ? 'Entrar' : mode === 'signup' ? 'Criar conta' : 'Recuperar senha'}</h1>
-      <p className="mt-1 text-sm text-stone-500">Controle suas compras, estoque, vendas e dinheiro em um só lugar.</p>
+      <p className="mt-1 text-sm text-stone-500">Para quem compra e revende: controle o que entra, o que sai, o lucro e quem ainda te deve.</p>
       <form onSubmit={submit} className="mt-5 flex flex-col gap-4">
         <Field label="E-mail">{(id) => <Input id={id} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
         {mode !== 'forgot' && (
@@ -77,21 +77,13 @@ export function LoginPage() {
 
 export function OnboardingPage() {
   const qc = useQueryClient()
-  const [name, setName] = useState('')
-  const mutation = useMutation({
-    mutationFn: () => createBusiness(name.trim()),
-    onSuccess: (id) => { localStorage.setItem('briques.business', id); qc.invalidateQueries({ queryKey: ['memberships'] }) },
-  })
   return (
-    <Shell>
-      <h1 className="text-xl font-semibold">Vamos começar</h1>
-      <p className="mt-1 text-sm text-stone-500">Dê um nome ao seu negócio. Você pode mudar depois.</p>
-      <form onSubmit={(e) => { e.preventDefault(); mutation.mutate() }} className="mt-5 flex flex-col gap-4">
-        <Field label="Nome do negócio">{(id) => <Input id={id} required maxLength={120} placeholder="Ex.: Briques do Zé" value={name} onChange={(e) => setName(e.target.value)} autoFocus />}</Field>
-        {mutation.error && <Alert>{errorMessage(mutation.error)}</Alert>}
-        <Button type="submit" loading={mutation.isPending} disabled={!name.trim()}>Criar negócio</Button>
-        <button type="button" className="text-sm text-stone-500 hover:underline" onClick={() => supabase.auth.signOut()}>Sair</button>
-      </form>
+    <Shell wide>
+      <SetupWizard onCreated={async (id) => {
+        localStorage.setItem('briques.business', id)
+        await qc.invalidateQueries({ queryKey: ['memberships'] })
+      }} />
+      <button type="button" className="mt-4 w-full text-sm text-stone-500 hover:underline" onClick={() => supabase.auth.signOut()}>Sair</button>
     </Shell>
   )
 }

@@ -21,6 +21,7 @@ export function errorMessage(err: unknown): string {
   if (/Password should be at least/i.test(msg)) return 'A senha deve ter pelo menos 6 caracteres.'
   if (/Email not confirmed/i.test(msg)) return 'Confirme seu e-mail antes de entrar (verifique sua caixa de entrada).'
   if (e.code === '23505') return 'Já existe um registro com estes dados.'
+  if (e.code === '23503' && /update or delete on/i.test(msg)) return 'Este registro está em uso e não pode ser excluído.'
   if (e.code === '23514' || e.code === '23502') return 'Algum dado informado é inválido. Revise os campos.'
   return msg
 }

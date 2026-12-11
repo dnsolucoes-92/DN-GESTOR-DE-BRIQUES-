@@ -12,4 +12,8 @@ describe('errorMessage', () => {
   it('traduz unicidade', () => {
     expect(errorMessage({ message: 'duplicate key', code: '23505' })).toMatch(/Já existe/)
   })
+  it('traduz exclusão bloqueada por uso (FK) só quando é exclusão', () => {
+    expect(errorMessage({ code: '23503', message: 'update or delete on table "categories" violates foreign key constraint' })).toMatch(/em uso/)
+    expect(errorMessage({ code: '23503', message: 'insert or update on table "x" violates foreign key constraint' })).not.toMatch(/em uso/)
+  })
 })

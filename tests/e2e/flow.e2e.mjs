@@ -38,11 +38,31 @@ try {
   // 1. Criar conta e negócio
   await signUp(page, `ana+${run}@exemplo.com`)
   await page.getByLabel('Nome do negócio').fill('Briques da Ana')
+  await page.getByText('De tudo um pouco').click()
   await shot(page, '01-onboarding')
-  await page.getByRole('button', { name: 'Criar negócio' }).click()
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await page.getByRole('heading', { name: 'Organize seu estoque' }).waitFor()
+  await page.getByRole('button', { name: 'Ferramentas' }).click() // desmarca uma sugerida
+  await page.getByLabel('Nova categoria').fill('Bicicletas')
+  await page.getByRole('button', { name: 'Adicionar' }).click()
+  await shot(page, '01b-onboarding-categorias')
+  await page.getByRole('button', { name: 'Começar a usar' }).click()
   await page.getByRole('heading', { name: 'Visão geral' }).waitFor()
-  step('conta criada e negócio criado')
+  await page.getByRole('heading', { name: 'Comece por aqui' }).waitFor()
+  let t0 = await text(page)
+  assert.doesNotMatch(t0, /Despesas/, 'módulo Despesas deveria estar desligado por padrão')
+  assert.doesNotMatch(t0, /Contatos/, 'módulo Contatos deveria estar desligado por padrão')
+  assert.match(t0, /Lucro estimado/i)
+  step('conta criada e negócio configurado pelo assistente (só compra e venda)')
   await shot(page, '02-painel-vazio')
+
+  await page.goto(`${BASE}/configuracoes`)
+  await page.getByRole('heading', { name: 'Categorias do estoque' }).waitFor()
+  t0 = await text(page)
+  for (const c of ['Bicicletas', 'Móveis', 'Eletrônicos', 'Outros']) assert.match(t0, new RegExp(c))
+  assert.doesNotMatch(t0, /Ferramentas/)
+  step('categorias escolhidas no assistente foram criadas')
+  await page.goto(BASE)
 
   // 2-5. Compra com 2 itens e pagamento parcial
   await page.getByRole('link', { name: 'Registrar compra' }).first().click()
@@ -124,7 +144,13 @@ try {
   step('painel consistente com as operações')
   await shot(page, '07-painel')
 
-  // Despesa
+  // Despesa: módulo desligado → acesso direto explica; liga em Configurações
+  await page.goto(`${BASE}/despesas`)
+  await page.getByText('Despesas está desligado').waitFor()
+  await page.goto(`${BASE}/configuracoes`)
+  await page.getByLabel('Despesas').check()
+  await page.getByRole('link', { name: 'Despesas' }).first().waitFor()
+  step('módulo Despesas ligado em Configurações e aparece no menu')
   await page.goto(`${BASE}/despesas`)
   await page.getByRole('button', { name: 'Registrar despesa' }).click()
   await page.getByLabel('Descrição').fill('Gasolina')

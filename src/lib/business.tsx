@@ -9,6 +9,8 @@ interface BusinessState {
   role: Role
   canOperate: boolean
   canAdmin: boolean
+  /** Módulos opcionais ligados para este negócio (só afetam a interface). */
+  modules: { expenses: boolean; contacts: boolean }
   businesses: { business: Business; role: Role }[]
   select: (id: string) => void
 }
@@ -43,6 +45,7 @@ export function BusinessProvider({ memberships, children }: {
       role: current.role,
       canOperate: canAtLeast(current.role, 'operator'),
       canAdmin: canAtLeast(current.role, 'admin'),
+      modules: { expenses: current.businesses.module_expenses, contacts: current.businesses.module_contacts },
       businesses: memberships.map((m) => ({ business: m.businesses, role: m.role })),
       select,
     }

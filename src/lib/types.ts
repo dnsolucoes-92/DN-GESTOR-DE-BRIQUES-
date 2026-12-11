@@ -2,7 +2,12 @@ export type Role = 'owner' | 'admin' | 'operator' | 'viewer'
 export type OperationStatus = 'draft' | 'confirmed' | 'cancelled'
 export type Decimal = string
 
-export interface Business { id: string; name: string; created_at: string }
+export interface Business {
+  id: string; name: string; created_at: string
+  segment: string | null
+  module_expenses: boolean
+  module_contacts: boolean
+}
 export interface Membership { business_id: string; role: Role; businesses: Business }
 export interface Member { user_id: string; email: string; role: Role; created_at: string }
 
