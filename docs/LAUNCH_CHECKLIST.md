@@ -48,7 +48,7 @@ Estado em 11/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 | Políticas RLS com initplan (`in (select …)`) | ✅ | Evita reavaliação por linha |
 | Listas limitadas (500) com aviso | ✅ | `LimitNotice`; busca é local sobre os 500 mais recentes |
 | Paginação/busca no servidor | ⛔ (P2) | Necessária quando um negócio passar de ~500 itens por lista |
-| Bundle JS | 🟡 | 145 KB gzip, sem divisão por rota (otimização futura) |
+| Bundle JS | 🟡 | 173 KB gzip, sem divisão por rota (otimização futura) |
 
 ## Interface, responsividade e erros
 
