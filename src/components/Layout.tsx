@@ -1,6 +1,8 @@
-import { Link, NavLink, Outlet } from 'react-router'
+import { useState } from 'react'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { useBusiness } from '../lib/business'
 import { supabase } from '../lib/supabase'
+import { Modal } from './ui'
 
 const MAIN = [
   { to: '/', label: 'Início', icon: 'M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z' },
@@ -8,6 +10,33 @@ const MAIN = [
   { to: '/vendas', label: 'Vendas', icon: 'M3 3h2l2 12h12l2-8H6M9 20a1 1 0 100-2 1 1 0 000 2zm9 0a1 1 0 100-2 1 1 0 000 2z' },
   { to: '/compras', label: 'Compras', icon: 'M4 7h16l-1 13H5zM8 7V5a4 4 0 018 0v2' },
 ]
+const PLUS = 'M12 5v14M5 12h14'
+
+/** Atalhos do botão "+": as três coisas que a pessoa faz no dia a dia. */
+const QUICK = [
+  { to: '/vendas/nova', label: 'Vendi', desc: 'Baixa do estoque e mostra o lucro na hora', icon: MAIN[2].icon },
+  { to: '/compras/nova', label: 'Comprei', desc: 'O que pagou e o que ainda deve ao vendedor', icon: MAIN[3].icon },
+  { to: '/estoque/novo', label: 'Cadastrar peça', desc: 'Falando ou digitando, com os gastos para deixar vendável', icon: MAIN[1].icon },
+]
+
+function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const navigate = useNavigate()
+  return (
+    <Modal open={open} onClose={onClose} title="O que aconteceu?">
+      <ul className="flex flex-col gap-2">
+        {QUICK.map((q) => (
+          <li key={q.to}>
+            <button type="button" onClick={() => { onClose(); navigate(q.to) }}
+              className="flex w-full items-center gap-3 rounded-xl border border-stone-200 px-4 py-3 text-left hover:border-brand-600 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-600">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-700"><Icon d={q.icon} /></span>
+              <span><span className="block font-semibold text-stone-900">{q.label}</span><span className="block text-sm text-stone-500">{q.desc}</span></span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Modal>
+  )
+}
 type NavItem = { to: string; label: string; icon: string; module?: 'expenses' | 'contacts' }
 const MORE: NavItem[] = [
   { to: '/financeiro', label: 'Financeiro', icon: 'M3 6h18v12H3zM3 10h18M7 15h3' },
@@ -15,6 +44,8 @@ const MORE: NavItem[] = [
   { to: '/contatos', label: 'Contatos', module: 'contacts', icon: 'M16 19v-1a4 4 0 00-8 0v1M12 11a3 3 0 100-6 3 3 0 000 6z' },
   { to: '/configuracoes', label: 'Configurações', icon: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z' },
 ]
+
+const MOBILE_NAV: (NavItem | 'plus')[] = [MAIN[0], MAIN[1], 'plus', MAIN[2], { to: '/mais', label: 'Mais', icon: 'M4 6h16M4 12h16M4 18h16' }]
 
 function useMoreItems() {
   const { modules } = useBusiness()
@@ -30,8 +61,9 @@ function Icon({ d }: { d: string }) {
 }
 
 export function Layout() {
-  const { business, businesses, select } = useBusiness()
+  const { business, businesses, select, canOperate } = useBusiness()
   const more = useMoreItems()
+  const [quick, setQuick] = useState(false)
   const navCls = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-brand-50 text-brand-800' : 'text-stone-600 hover:bg-stone-100'}`
 
@@ -40,6 +72,12 @@ export function Layout() {
       <aside className="hidden w-60 shrink-0 flex-col border-r border-stone-200 bg-white p-4 lg:flex lg:sticky lg:top-0 lg:h-dvh">
         <p className="px-3 text-xs font-semibold tracking-wide text-brand-700 uppercase">Organizador de Briques</p>
         <BusinessSwitcher current={business.id} businesses={businesses} onSelect={select} />
+        {canOperate && (
+          <button type="button" onClick={() => setQuick(true)} aria-haspopup="dialog"
+            className="mt-4 flex items-center justify-center gap-2 rounded-lg bg-brand-700 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+            <Icon d={PLUS} /> Novo
+          </button>
+        )}
         <nav className="mt-4 flex flex-col gap-1" aria-label="Principal">
           {[...MAIN, ...more].map((i) => (
             <NavLink key={i.to} to={i.to} end={i.to === '/'} className={navCls}><Icon d={i.icon} />{i.label}</NavLink>
@@ -59,13 +97,23 @@ export function Layout() {
       </div>
 
       <nav aria-label="Principal" className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
-        {[...MAIN, { to: '/mais', label: 'Mais', icon: 'M4 6h16M4 12h16M4 18h16' }].map((i) => (
+        {MOBILE_NAV.map((i) => i === 'plus' ? (
+          <div key="plus" className="flex items-center justify-center">
+            {canOperate && (
+              <button type="button" onClick={() => setQuick(true)} aria-label="Novo: vendi, comprei ou cadastrar peça" aria-haspopup="dialog"
+                className="-mt-5 grid size-14 place-items-center rounded-full bg-brand-700 text-white shadow-lg ring-4 ring-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+                <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden><path d={PLUS} /></svg>
+              </button>
+            )}
+          </div>
+        ) : (
           <NavLink key={i.to} to={i.to} end={i.to === '/'}
             className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive ? 'text-brand-700' : 'text-stone-500'}`}>
             <Icon d={i.icon} />{i.label}
           </NavLink>
         ))}
       </nav>
+      {canOperate && <QuickAdd open={quick} onClose={() => setQuick(false)} />}
     </div>
   )
 }
@@ -102,7 +150,8 @@ function BillingBanner() {
 }
 
 export function MorePage() {
-  const more = useMoreItems()
+  // Compras não cabe na barra inferior do celular (o "+" ocupa o lugar): fica aqui.
+  const more = [MAIN[3], ...useMoreItems()]
   return (
     <div>
       <h1 className="mb-4 text-2xl font-semibold">Mais</h1>

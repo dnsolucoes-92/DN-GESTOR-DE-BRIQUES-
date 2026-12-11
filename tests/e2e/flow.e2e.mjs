@@ -48,12 +48,13 @@ try {
   await page.getByRole('button', { name: 'Adicionar' }).click()
   await shot(page, '01b-onboarding-categorias')
   await page.getByRole('button', { name: 'Começar a usar' }).click()
-  await page.getByRole('heading', { name: 'Visão geral' }).waitFor()
+  await page.getByRole('heading', { name: 'Início' }).waitFor()
   await page.getByRole('heading', { name: 'Comece por aqui' }).waitFor()
   let t0 = await text(page)
   assert.doesNotMatch(t0, /Despesas/, 'módulo Despesas deveria estar desligado por padrão')
   assert.doesNotMatch(t0, /Contatos/, 'módulo Contatos deveria estar desligado por padrão')
-  assert.match(t0, /Lucro estimado/i)
+  assert.match(t0, /Lucro/i)
+  assert.match(t0, /Dinheiro em estoque/i)
   step('conta criada e negócio configurado pelo assistente (só compra e venda)')
   await shot(page, '02-painel-vazio')
 
@@ -136,13 +137,17 @@ try {
 
   // Painel e financeiro
   await page.goto(BASE)
+  await page.getByText('Últimas movimentações').waitFor()
+  await page.getByText(/Vendi: .*Bicicleta Caloi/).waitFor()
+  await page.getByText('Detalhes do período').click()
   await page.getByText('Vendido', { exact: true }).waitFor()
   t = await text(page)
   assert.match(t, /Vendido\s+R\$\s580,00/i)
   assert.match(t, /Recebido\s+R\$\s380,00/i)
   assert.match(t, /A receber\s+R\$\s200,00/i)
   assert.match(t, /A pagar\s+R\$\s100,00/i)
-  assert.match(t, /Estoque \(custo\)\s+R\$\s40,00/i) // 8 camisetas × 5
+  assert.match(t, /Dinheiro em estoque\s+R\$\s40,00/i) // 8 camisetas × 5
+  assert.match(t, /Lucro\s+R\$\s270,00/i)
   step('painel consistente com as operações')
   await shot(page, '07-painel')
 
@@ -188,7 +193,10 @@ try {
   await shot(page, '08-lote-historico')
 
   // Acréscimo de custo: o que se gasta para deixar a peça vendável entra no custo dela
-  await page.goto(`${BASE}/estoque/novo`)
+  await page.getByRole('button', { name: 'Novo', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /Cadastrar peça/ }).click()
+  await page.getByRole('heading', { name: 'Adicionar mercadoria' }).waitFor()
+  step('botão Novo abre os atalhos e leva ao cadastro de peça')
   await page.getByLabel('Nome').fill('Bicicleta Monark')
   await page.getByLabel('Custo por unidade').fill('150')
   await page.getByRole('button', { name: '+ Adicionar gasto' }).click()
@@ -250,9 +258,11 @@ try {
   await mobile.getByLabel('E-mail').fill(`ana+${run}@exemplo.com`)
   await mobile.getByLabel('Senha').fill('senha-segura-123')
   await mobile.getByRole('button', { name: 'Entrar' }).click()
-  await mobile.getByRole('heading', { name: 'Visão geral' }).waitFor()
+  await mobile.getByRole('heading', { name: 'Início' }).waitFor()
   await shot(mobile, '09-mobile-painel')
-  await mobile.goto(`${BASE}/vendas/nova`)
+  await mobile.getByRole('button', { name: /Novo: vendi/ }).click()
+  await shot(mobile, '09b-mobile-novo')
+  await mobile.getByRole('dialog').getByRole('button', { name: /Vendi/ }).click()
   await mobile.getByRole('heading', { name: 'Registrar venda' }).waitFor()
   // Regressão: começar a venda vazia não pode prender o recebimento em "depois"
   await mobile.getByLabel('Buscar mercadoria no estoque').fill('cami')
@@ -285,13 +295,13 @@ try {
   await recovery.getByText('As senhas não conferem.').waitFor()
   await recovery.getByLabel('Repita a nova senha').fill('nova-senha-456')
   await recovery.getByRole('button', { name: 'Salvar nova senha' }).click()
-  await recovery.getByRole('heading', { name: 'Visão geral' }).waitFor()
+  await recovery.getByRole('heading', { name: 'Início' }).waitFor()
   const relogin = await newPage()
   await relogin.goto(BASE)
   await relogin.getByLabel('E-mail').fill(`ana+${run}@exemplo.com`)
   await relogin.getByLabel('Senha').fill('nova-senha-456')
   await relogin.getByRole('button', { name: 'Entrar' }).click()
-  await relogin.getByRole('heading', { name: 'Visão geral' }).waitFor()
+  await relogin.getByRole('heading', { name: 'Início' }).waitFor()
   step('recuperação de senha pelo link e login com a nova senha')
 
   // 12. Isolamento: outro usuário não vê nada

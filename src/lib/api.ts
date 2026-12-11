@@ -164,6 +164,28 @@ export async function adjustStock(itemId: string, quantity: number, reason: stri
   unwrap(await supabase.rpc('stock_adjust', { p_inventory_item_id: itemId, p_quantity: quantity, p_reason: reason }))
 }
 
+// ---------- Atividade recente (Início) ----------
+export interface Activity {
+  id: string; kind: 'sale' | 'purchase'; date: string; created_at: string; total: string; balance: string
+  status: Sale['status']; contact_name: string | null; items_summary: string | null
+}
+/** Últimas compras e vendas (rascunhos de fora), mais recentes primeiro. */
+export async function listRecentActivity(businessId: string, limit = 6): Promise<Activity[]> {
+  const cols = 'id, created_at, total, balance, status, contact_name, items_summary'
+  const [sales, purchases] = await Promise.all([
+    supabase.from('v_sales').select(`${cols}, sale_date`).eq('business_id', businessId).neq('status', 'draft')
+      .order('created_at', { ascending: false }).limit(limit),
+    supabase.from('v_purchases').select(`${cols}, purchase_date`).eq('business_id', businessId).neq('status', 'draft')
+      .order('created_at', { ascending: false }).limit(limit),
+  ])
+  const s = (unwrap(sales) as unknown as (Sale & { sale_date: string })[]).map((r) => ({ ...pick(r), kind: 'sale' as const, date: r.sale_date }))
+  const p = (unwrap(purchases) as unknown as (Purchase & { purchase_date: string })[]).map((r) => ({ ...pick(r), kind: 'purchase' as const, date: r.purchase_date }))
+  return [...s, ...p].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit)
+}
+function pick(r: Sale | Purchase) {
+  return { id: r.id, created_at: r.created_at, total: r.total, balance: r.balance, status: r.status, contact_name: r.contact_name, items_summary: r.items_summary }
+}
+
 // ---------- Compras ----------
 export async function listPurchases(businessId: string, opts: { openOnly?: boolean; contactId?: string } = {}): Promise<Purchase[]> {
   let q = supabase.from('v_purchases').select('*').eq('business_id', businessId)
