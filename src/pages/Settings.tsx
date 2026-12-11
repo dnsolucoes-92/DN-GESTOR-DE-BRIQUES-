@@ -4,7 +4,7 @@ import { addMember, cancelSubscription, createCategory, deleteCategory, listCate
 import { useAuth } from '../lib/auth'
 import { useBusiness } from '../lib/business'
 import { PLAN_PRICE_LABEL } from '../lib/billing'
-import { formatDate } from '../lib/dates'
+import { formatDate, formatInstantDate } from '../lib/dates'
 import { errorMessage } from '../lib/errors'
 import { ROLE_LABELS, type Role } from '../lib/types'
 import { useInvalidateAll } from '../components/ops'
@@ -79,8 +79,8 @@ function SubscriptionCard() {
   const cancel = useMutation({ mutationFn: () => cancelSubscription(business.id), onSuccess: () => { setResult(undefined); refresh() } })
 
   const status = {
-    trial: `Teste grátis até ${formatDate(sub?.trial_ends_at)}${billing.subscribed ? ' · assinatura criada; a 1ª cobrança vence no fim do teste' : ''}`,
-    active: `Ativa · pago até ${formatDate(sub?.paid_until)}${billing.subscribed ? '' : ' · renovação cancelada'}`,
+    trial: `Teste grátis até ${formatInstantDate(sub?.trial_ends_at)}${billing.subscribed ? ' · assinatura criada; a 1ª cobrança vence no fim do teste' : ''}`,
+    active: `Ativa · pago até ${formatInstantDate(sub?.paid_until)}${billing.subscribed ? '' : ' · renovação cancelada'}`,
     grace: `Pagamento pendente · modo somente consulta em ${billing.daysLeft} ${billing.daysLeft === 1 ? 'dia' : 'dias'}`,
     locked: 'Inativa · modo somente consulta',
   }[billing.phase]
@@ -131,7 +131,7 @@ function SubscriptionCard() {
         <form className="flex flex-col gap-3" onSubmit={(e: FormEvent) => { e.preventDefault(); checkout.mutate(true) }}>
           <p className="text-sm text-stone-600">
             {PLAN_PRICE_LABEL}. {billing.phase === 'trial'
-              ? <>Nada é cobrado agora: a primeira fatura vence em <strong>{formatDate(sub?.trial_ends_at)}</strong>, no fim do teste grátis.</>
+              ? <>Nada é cobrado agora: a primeira fatura vence em <strong>{formatInstantDate(sub?.trial_ends_at)}</strong>, no fim do teste grátis.</>
               : 'A primeira fatura vence hoje e a liberação é automática após o pagamento.'}
           </p>
           <Field label="CPF ou CNPJ do responsável" hint="Exigido para emitir a cobrança. Enviado ao Asaas, nosso processador de pagamentos.">

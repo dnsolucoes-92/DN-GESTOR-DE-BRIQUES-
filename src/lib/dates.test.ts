@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, periodRange } from './dates'
+import { formatDate, formatInstantDate, periodRange } from './dates'
 
 describe('periodRange', () => {
   const now = new Date(2026, 2, 15) // 15/03/2026
@@ -15,4 +15,12 @@ describe('periodRange', () => {
 describe('formatDate', () => {
   it('não sofre com fuso', () => expect(formatDate('2026-01-01')).toBe('01/01/2026'))
   it('vazio', () => expect(formatDate(null)).toBe('—'))
+})
+
+describe('formatInstantDate', () => {
+  it('usa o fuso de São Paulo, não o UTC', () => {
+    expect(formatInstantDate('2026-12-25T02:40:00Z')).toBe('24/12/2026')
+    expect(formatInstantDate('2026-12-25T03:00:00Z')).toBe('25/12/2026')
+    expect(formatInstantDate(null)).toBe('—')
+  })
 })

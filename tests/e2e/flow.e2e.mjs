@@ -3,6 +3,7 @@
 // Uso: node tests/e2e/flow.e2e.mjs [pasta-de-screenshots]
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 // Playwright pode estar instalado globalmente; require resolve via NODE_PATH.
 const { chromium } = createRequire(import.meta.url)('playwright')
@@ -58,6 +59,7 @@ try {
 
   await page.goto(`${BASE}/configuracoes`)
   await page.getByRole('heading', { name: 'Categorias do estoque' }).waitFor()
+  await page.getByRole('button', { name: 'Renomear' }).first().waitFor() // lista carregada
   t0 = await text(page)
   for (const c of ['Bicicletas', 'Móveis', 'Eletrônicos', 'Outros']) assert.match(t0, new RegExp(c))
   assert.doesNotMatch(t0, /Ferramentas/)
@@ -248,7 +250,87 @@ try {
   assert.equal(leaked, 0)
   step('usuário de outro negócio não vê vendas alheias (consulta direta à API)')
 
-  const relevant = consoleErrors.filter((e) => !/favicon/.test(e))
+  // 13. Assinatura (Edge Functions reais em Deno + Asaas falso; tests/e2e/functions.sh)
+  const psql = (sql) => execFileSync('psql', ['postgres://postgres:postgres@localhost:5432/briques_e2e', '-qAtc', sql]).toString().trim()
+  const ana = relogin
+  const expected400 = true
+  await ana.getByText('Teste grátis: faltam 14 dias').waitFor()
+  step('banner de teste grátis com 14 dias')
+
+  await ana.goto(`${BASE}/configuracoes#assinatura`)
+  await ana.getByRole('button', { name: /Assinar por R\$ 49,90/ }).click()
+  await ana.getByLabel('CPF ou CNPJ do responsável').fill('123.456.789-00')
+  await ana.getByRole('button', { name: 'Continuar para pagamento' }).click()
+  await ana.getByText('Informe um CPF ou CNPJ válido').waitFor()
+  step('CPF inválido recusado pelo servidor')
+  await ana.getByLabel('CPF ou CNPJ do responsável').fill('529.982.247-25')
+  await ana.getByRole('button', { name: 'Continuar para pagamento' }).click()
+  const invoice = ana.getByRole('link', { name: 'Abrir fatura para pagar' })
+  await invoice.waitFor()
+  const asaas = await (await fetch('http://127.0.0.1:8003/__state')).json()
+  // O fake guarda o estado entre execuções: usa o registro mais recente.
+  assert.equal(asaas.customers.at(-1).cpfCnpj, '52998224725')
+  const subAsaas = asaas.subscriptions.at(-1)
+  assert.equal(subAsaas.customer, asaas.customers.at(-1).id)
+  assert.equal(subAsaas.value, 49.9)
+  assert.equal(subAsaas.cycle, 'MONTHLY')
+  assert.equal(await invoice.getAttribute('href'), subAsaas.payments[0].invoiceUrl)
+  const trialEnd = psql(`select (trial_ends_at at time zone 'America/Sao_Paulo')::date from business_subscriptions where asaas_subscription_id = '${subAsaas.id}'`)
+  assert.equal(subAsaas.nextDueDate, trialEnd, '1ª cobrança deve vencer no fim do teste')
+  assert.equal(psql(`select count(*) from information_schema.columns where table_name='business_subscriptions' and column_name ilike '%cpf%'`), '0')
+  // Datas exibidas consistentes (fuso de São Paulo): fim do teste = vencimento da 1ª fatura
+  const [y, m, d] = trialEnd.split('-')
+  await ana.getByText(`Teste grátis até ${d}/${m}/${y}`).waitFor()
+  await ana.getByText(`Primeira fatura vence em ${d}/${m}/${y}`).waitFor()
+  await shot(ana, '13-assinatura')
+  step('assinatura criada no Asaas com vencimento no fim do teste; link da fatura exibido')
+
+  // Teste expirado: modo somente consulta, validado no servidor
+  psql(`update business_subscriptions set trial_ends_at = now() - interval '1 day' where asaas_subscription_id = '${subAsaas.id}'`)
+  await ana.goto(`${BASE}/estoque`)
+  await ana.getByText('Modo somente consulta.').waitFor()
+  assert.equal(await ana.getByRole('link', { name: 'Adicionar mercadoria' }).count(), 0, 'botões de escrita deveriam sumir')
+  const blocked = await ana.evaluate(async () => {
+    const key = Object.keys(localStorage).find((k) => k.includes('auth-token'))
+    const token = JSON.parse(localStorage.getItem(key)).access_token
+    const biz = localStorage.getItem('briques.business') ?? (await (await fetch('/rest/v1/business_members?select=business_id', { headers: { Authorization: `Bearer ${token}`, apikey: token } })).json())[0].business_id
+    const res = await fetch('/rest/v1/rpc/inventory_item_create', {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, apikey: token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_business_id: biz, p_data: { name: 'Burlando', quantity: 1 } }),
+    })
+    return { status: res.status, body: await res.json() }
+  })
+  assert.equal(blocked.status, 402, JSON.stringify(blocked))
+  assert.equal(blocked.body.code, 'PT402', JSON.stringify(blocked))
+  await shot(ana, '14-somente-consulta')
+  step('teste vencido: interface em modo consulta e escrita recusada pela API (PT402)')
+
+  // Webhook do Asaas
+  const hook = (token, body) => fetch(`${BASE}/functions/v1/asaas-webhook`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { 'asaas-access-token': token } : {}) }, body: JSON.stringify(body),
+  })
+  const evt = { id: `evt_${run}`, event: 'PAYMENT_CONFIRMED', payment: { id: subAsaas.payments[0].id, subscription: subAsaas.id, dueDate: psql(`select current_date`) } }
+  assert.equal((await hook(null, evt)).status, 401)
+  assert.equal((await hook('token-errado-0123456789abcdef0123', evt)).status, 401)
+  const ok = await hook('e2e-webhook-token-0123456789abcdef', evt)
+  assert.deepEqual(await ok.json(), { result: 'ok' })
+  assert.deepEqual(await (await hook('e2e-webhook-token-0123456789abcdef', evt)).json(), { result: 'duplicate' })
+  await ana.goto(`${BASE}/configuracoes#assinatura`)
+  await ana.getByText(/Ativa · pago até/).waitFor()
+  assert.doesNotMatch(await text(ana), /Modo somente consulta|Teste grátis/)
+  step('webhook sem token recusado; pagamento confirmado libera o negócio; reenvio idempotente')
+
+  ana.once('dialog', (d) => d.accept())
+  await ana.getByRole('button', { name: 'Cancelar assinatura' }).click()
+  await ana.getByText('Assinatura cancelada.').waitFor()
+  assert.ok((await (await fetch('http://127.0.0.1:8003/__state')).json()).deleted.includes(subAsaas.id))
+  await ana.getByText(/Ativa · pago até .* renovação cancelada/).waitFor()
+  step('cancelamento: assinatura removida no Asaas, acesso mantido até o fim do período pago')
+
+  // Recusas esperadas (CPF inválido, RPC bloqueada) geram "Failed to load resource: 400" no console.
+  const expectedRefusals = consoleErrors.filter((e) => /status of 40[02]/.test(e))
+  assert.ok(expected400 && expectedRefusals.length <= 2, `recusas inesperadas: ${expectedRefusals.length}`)
+  const relevant = consoleErrors.filter((e) => !/favicon/.test(e) && !/status of 40[02]/.test(e))
   assert.deepEqual(relevant, [], 'erros no console')
   step('nenhum erro de console')
   console.log('\nE2E OK')

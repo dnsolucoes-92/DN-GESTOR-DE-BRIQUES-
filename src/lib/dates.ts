@@ -48,6 +48,12 @@ export function formatDate(iso: string | null | undefined): string {
   return `${d}/${m}/${y}`
 }
 
+/** Data de um instante (timestamptz) no fuso de São Paulo, o mesmo usado na cobrança. */
+export function formatInstantDate(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso))
+}
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—'
   return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })

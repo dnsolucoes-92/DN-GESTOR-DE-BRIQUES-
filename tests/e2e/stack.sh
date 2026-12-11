@@ -13,6 +13,7 @@ mkdir -p "$LOGS"
 
 down() {
   pkill -f "$BIN/gotrue/auth" 2>/dev/null || true
+  pkill -x auth 2>/dev/null || true  # o GoTrue roda como ./auth (cd na pasta)
   pkill -f "$BIN/pgrst/postgrest" 2>/dev/null || true
 }
 

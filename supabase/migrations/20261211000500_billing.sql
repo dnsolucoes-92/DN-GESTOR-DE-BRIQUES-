@@ -109,7 +109,7 @@ begin
 
   if p_min = 'operator' and not private.business_has_access(p_business_id) then
     raise exception 'A assinatura deste negócio não está ativa. Seus dados continuam disponíveis para consulta; assine em Configurações para voltar a registrar operações.'
-      using errcode = 'P0402';
+      using errcode = 'PT402';
   end if;
 
   return v_uid;

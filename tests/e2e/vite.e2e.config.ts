@@ -20,6 +20,9 @@ export default mergeConfig(base, defineConfig({
     proxy: {
       '/auth/v1': { target: 'http://127.0.0.1:9999', rewrite: (p) => p.replace(/^\/auth\/v1/, '') },
       '/rest/v1': { target: 'http://127.0.0.1:3000', rewrite: (p) => p.replace(/^\/rest\/v1/, '') },
+      // Edge Functions locais (tests/e2e/functions.sh)
+      '/functions/v1/billing': { target: 'http://127.0.0.1:8001', rewrite: () => '/' },
+      '/functions/v1/asaas-webhook': { target: 'http://127.0.0.1:8002', rewrite: () => '/' },
     },
   },
 }))
