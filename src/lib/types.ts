@@ -28,6 +28,18 @@ export interface InventoryItem {
   suggested_price: Decimal | null; listed_price: Decimal | null; origin: 'purchase' | 'manual'
   acquired_on: string; notes: string | null; archived_at: string | null; created_at: string
   stock_value: Decimal | null; potential_value: Decimal | null; purchase_id: string | null; supplier_name: string | null
+  /** Acréscimos de custo por unidade (preparação/conserto), já incluídos em unit_total_cost. */
+  extra_unit_cost: Decimal
+  /** Custo por unidade = aquisição + acréscimos; null se nada for conhecido. */
+  unit_total_cost: Decimal | null
+  /** Soma dos acréscimos de custo não estornados. */
+  cost_additions_total: Decimal
+}
+
+export interface CostAddition {
+  id: string; inventory_item_id: string; amount: Decimal; description: string; occurred_on: string
+  units_at_addition: number; created_by: string; created_at: string
+  reversed_at: string | null; reversed_by: string | null; reversal_reason: string | null
 }
 
 export interface StockMovement {
@@ -75,6 +87,7 @@ export interface Summary {
   expenses_total: Decimal; operating_result: Decimal; receivable: Decimal; receivable_count: number
   payable: Decimal; payable_count: number; stock_value: Decimal; stock_potential: Decimal
   stock_units: number; stock_lots: number; stock_unknown_cost_lots: number
+  stock_unpriced_lots: number; cost_additions_total: Decimal
 }
 
 export const ROLE_LABELS: Record<Role, string> = {

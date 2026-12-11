@@ -1,13 +1,14 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
-import { adjustStock, createCategory, createInventoryItem, getInventoryItem, listCategories, listInventory, listMembers, listMovements, updateInventoryItem } from '../lib/api'
+import { addCost, adjustStock, createCategory, getInventoryItem, listCategories, listCostAdditions, listInventory, listMembers, listMovements, registerInventoryItem, reverseCost, updateInventoryItem } from '../lib/api'
 import { useBusiness } from '../lib/business'
 import { formatDate, formatDateTime, today } from '../lib/dates'
 import { errorMessage } from '../lib/errors'
 import { centsToDecimal, centsToInput, formatCents, parseMoneyToCents, toCents } from '../lib/money'
-import { MOVEMENT_LABELS, type InventoryItem } from '../lib/types'
-import { useInvalidateAll } from '../components/ops'
+import { expectedProfitCents, salePrice } from '../lib/inventory'
+import { MOVEMENT_LABELS, type CostAddition, type InventoryItem } from '../lib/types'
+import { newClientRef, useInvalidateAll } from '../components/ops'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Input, LimitNotice, LinkButton, Loading, Modal, Money, MoneyInput, PageHeader, Select, Textarea } from '../components/ui'
 
 /** Converte um campo de preço opcional; undefined = inválido. */
@@ -95,7 +96,8 @@ export function InventoryListPage() {
 }
 
 function InventoryRow({ item: i }: { item: InventoryItem }) {
-  const price = i.listed_price ?? i.suggested_price
+  const price = salePrice(i)
+  const profit = i.quantity_on_hand > 0 ? expectedProfitCents(i) : null
   return (
     <li>
       <Link to={`/estoque/${i.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3 hover:border-stone-300">
@@ -103,30 +105,49 @@ function InventoryRow({ item: i }: { item: InventoryItem }) {
           <p className="truncate font-medium">{i.name}</p>
           <p className="truncate text-xs text-stone-500">
             {i.category_name && <>{i.category_name} · </>}
-            Custo {i.unit_cost == null ? 'não informado' : <Money value={i.unit_cost} />} · {formatDate(i.acquired_on)}
+            Custo {i.unit_total_cost == null ? 'não informado' : <Money value={i.unit_total_cost} />} · {formatDate(i.acquired_on)}
           </p>
         </div>
         <div className="shrink-0 text-right">
           <p className="text-sm font-semibold tabular">{i.quantity_on_hand} un.</p>
           {price ? <p className="text-xs text-stone-500">Venda <Money value={price} /></p> : i.quantity_on_hand === 0 && <Badge>Sem saldo</Badge>}
+          {profit != null && <p className={`text-xs font-medium tabular ${profit >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>Lucro {formatCents(profit)}</p>}
         </div>
       </Link>
     </li>
   )
 }
 
+interface CostRow { key: string; description: string; amount: string }
+const emptyCostRow = (): CostRow => ({ key: crypto.randomUUID(), description: '', amount: '' })
+
+export interface NewItemForm {
+  name: string; quantity: string; unit_cost: string; listed_price: string; category_id: string
+  acquired_on: string; description: string; notes: string
+}
+const emptyNewItem = (): NewItemForm => ({ name: '', quantity: '1', unit_cost: '', listed_price: '', category_id: '', acquired_on: today(), description: '', notes: '' })
+
 export function InventoryNewPage() {
   const { business } = useBusiness()
   const navigate = useNavigate()
   const invalidate = useInvalidateAll()
-  const [form, setForm] = useState({ name: '', quantity: '1', unit_cost: '', listed_price: '', category_id: '', acquired_on: today(), description: '' })
+  const [form, setForm] = useState<NewItemForm>(emptyNewItem)
+  const [costs, setCosts] = useState<CostRow[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
+  const set = (k: keyof NewItemForm) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
 
   const mutation = useMutation({
-    mutationFn: (data: Record<string, unknown>) => createInventoryItem(business.id, data),
+    mutationFn: (data: Record<string, unknown>) => registerInventoryItem(business.id, data),
     onSuccess: (id) => { invalidate(); navigate(`/estoque/${id}`, { replace: true }) },
   })
+
+  // Prévia: custo por unidade = aquisição + gastos ÷ quantidade (mesma conta do servidor).
+  const qtyPreview = Number(form.quantity)
+  const acquisitionCents = parseMoneyToCents(form.unit_cost)
+  const extrasCents = costs.reduce((acc, c) => acc + (parseMoneyToCents(c.amount) ?? 0), 0)
+  const priceCents = parseMoneyToCents(form.listed_price)
+  const unitTotalCents = Number.isInteger(qtyPreview) && qtyPreview > 0 && (acquisitionCents != null || extrasCents > 0)
+    ? (acquisitionCents ?? 0) + Math.round(extrasCents / qtyPreview) : null
 
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -138,11 +159,19 @@ export function InventoryNewPage() {
     if (!Number.isInteger(qty) || qty <= 0) errs.quantity = 'Informe uma quantidade inteira maior que zero.'
     if (cost === undefined) errs.unit_cost = 'Valor inválido.'
     if (price === undefined) errs.listed_price = 'Valor inválido.'
+    const filled = costs.filter((c) => c.description.trim() || c.amount.trim())
+    const additions: { description: string; amount: string }[] = []
+    for (const c of filled) {
+      const cents = parseMoneyToCents(c.amount)
+      if (!c.description.trim() || !cents || cents <= 0) { errs.costs = 'Cada gasto precisa de descrição e valor maior que zero.'; break }
+      additions.push({ description: c.description.trim(), amount: centsToDecimal(cents) })
+    }
     setErrors(errs)
     if (Object.keys(errs).length) return
     mutation.mutate({
       name: form.name.trim(), quantity: qty, unit_cost: cost, listed_price: price,
       category_id: form.category_id || null, acquired_on: form.acquired_on, description: form.description || null,
+      notes: form.notes.trim() || null, cost_additions: additions,
     })
   }
 
@@ -157,10 +186,17 @@ export function InventoryNewPage() {
             <Field label="Quantidade" error={errors.quantity}>{(id) => <Input id={id} type="number" min={1} step={1} inputMode="numeric" value={form.quantity} onChange={(e) => set('quantity')(e.target.value)} />}</Field>
             <Field label="Custo por unidade" optional error={errors.unit_cost} hint="Quanto você pagou, se souber.">{(id) => <MoneyInput id={id} value={form.unit_cost} onChange={(e) => set('unit_cost')(e.target.value)} />}</Field>
           </div>
+          <CostRowsEditor rows={costs} onChange={setCosts} error={errors.costs} />
           <div className="grid grid-cols-2 gap-3">
             <Field label="Preço de venda" optional error={errors.listed_price}>{(id) => <MoneyInput id={id} value={form.listed_price} onChange={(e) => set('listed_price')(e.target.value)} />}</Field>
             <Field label="Data de entrada">{(id) => <Input id={id} type="date" value={form.acquired_on} onChange={(e) => set('acquired_on')(e.target.value)} />}</Field>
           </div>
+          {unitTotalCents != null && (
+            <p className="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700" aria-live="polite">
+              Custo total por unidade: <strong className="tabular">{formatCents(unitTotalCents)}</strong>
+              {priceCents != null && acquisitionCents != null && <> · Lucro previsto: <strong className={`tabular ${priceCents - unitTotalCents >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{formatCents(priceCents - unitTotalCents)}</strong></>}
+            </p>
+          )}
           <CategorySelect value={form.category_id} onChange={set('category_id')} />
           <Field label="Descrição" optional>{(id) => <Textarea id={id} value={form.description} onChange={(e) => set('description')(e.target.value)} maxLength={4000} />}</Field>
           {mutation.error && <Alert>{errorMessage(mutation.error)}</Alert>}
@@ -174,6 +210,25 @@ export function InventoryNewPage() {
   )
 }
 
+function CostRowsEditor({ rows, onChange, error }: { rows: CostRow[]; onChange: (rows: CostRow[]) => void; error?: string }) {
+  const update = (key: string, patch: Partial<CostRow>) => onChange(rows.map((r) => r.key === key ? { ...r, ...patch } : r))
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-sm font-medium text-stone-700">Gastos para deixar vendável <span className="font-normal text-stone-400">(opcional)</span></legend>
+      <p className="text-xs text-stone-500">Conserto, peças, limpeza… Entram no custo da mercadoria, não nas despesas.</p>
+      {rows.map((r, idx) => (
+        <div key={r.key} className="flex gap-2">
+          <Input aria-label={`Descrição do gasto ${idx + 1}`} value={r.description} onChange={(e) => update(r.key, { description: e.target.value })} maxLength={200} placeholder="Ex.: pneus novos" />
+          <MoneyInput aria-label={`Valor do gasto ${idx + 1}`} value={r.amount} onChange={(e) => update(r.key, { amount: e.target.value })} className="w-32" />
+          <Button type="button" variant="ghost" aria-label={`Remover gasto ${idx + 1}`} onClick={() => onChange(rows.filter((x) => x.key !== r.key))}>✕</Button>
+        </div>
+      ))}
+      {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
+      {rows.length < 20 && <Button type="button" variant="secondary" className="self-start" onClick={() => onChange([...rows, emptyCostRow()])}>+ Adicionar gasto</Button>}
+    </fieldset>
+  )
+}
+
 export function InventoryDetailPage() {
   const { id = '' } = useParams()
   const { business, canOperate } = useBusiness()
@@ -183,10 +238,12 @@ export function InventoryDetailPage() {
   const who = (userId: string) => members.data?.find((m) => m.user_id === userId)?.email ?? 'ex-membro'
   const [editing, setEditing] = useState(false)
   const [adjusting, setAdjusting] = useState(false)
+  const [addingCost, setAddingCost] = useState(false)
 
   if (item.isLoading) return <Loading />
   if (item.error || !item.data) return <ErrorState error={item.error} onRetry={() => item.refetch()} />
   const i = item.data
+  const profit = expectedProfitCents(i)
 
   return (
     <div className="max-w-3xl">
@@ -194,6 +251,7 @@ export function InventoryDetailPage() {
         subtitle={<>{i.category_name && <>{i.category_name} · </>}{i.origin === 'purchase' ? <>Entrada por <Link className="underline" to={`/compras/${i.purchase_id}`}>compra</Link>{i.supplier_name && ` de ${i.supplier_name}`}</> : 'Entrada avulsa'} em {formatDate(i.acquired_on)}</>}
         actions={canOperate && !i.archived_at && <>
           <Button variant="secondary" onClick={() => setEditing(true)}>Editar</Button>
+          {i.quantity_on_hand > 0 && <Button variant="secondary" onClick={() => setAddingCost(true)}>Acrescentar custo</Button>}
           <Button variant="secondary" onClick={() => setAdjusting(true)}>Ajustar estoque</Button>
           {i.quantity_on_hand > 0 && <LinkButton to={`/vendas/nova?item=${i.id}`}>Vender</LinkButton>}
         </>} />
@@ -201,11 +259,30 @@ export function InventoryDetailPage() {
 
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Card><p className="text-xs text-stone-500">Em estoque</p><p className="text-lg font-semibold tabular">{i.quantity_on_hand} de {i.quantity_initial} un.</p></Card>
-        <Card><p className="text-xs text-stone-500">Custo por unidade</p><p className="text-lg font-semibold">{i.unit_cost == null ? <span className="text-amber-700">Não informado</span> : <Money value={i.unit_cost} />}</p></Card>
-        <Card><p className="text-xs text-stone-500">Preço anunciado</p><p className="text-lg font-semibold"><Money value={i.listed_price} /></p></Card>
-        <Card><p className="text-xs text-stone-500">Preço sugerido</p><p className="text-lg font-semibold"><Money value={i.suggested_price} /></p></Card>
+        <Card>
+          <p className="text-xs text-stone-500">Custo total por unidade</p>
+          <p className="text-lg font-semibold">{i.unit_total_cost == null ? <span className="text-amber-700">Não informado</span> : <Money value={i.unit_total_cost} />}</p>
+          {toCents(i.extra_unit_cost) > 0 && (
+            <p className="text-xs text-stone-500">
+              {i.unit_cost == null ? 'Aquisição não informada' : <>Aquisição <Money value={i.unit_cost} /></>} + preparação <Money value={centsToDecimal(toCents(i.unit_total_cost) - toCents(i.unit_cost))} />
+            </p>
+          )}
+        </Card>
+        <Card>
+          <p className="text-xs text-stone-500">Preço de venda</p>
+          <p className="text-lg font-semibold"><Money value={salePrice(i)} /></p>
+          {i.listed_price == null && i.suggested_price != null && <p className="text-xs text-stone-500">sugerido</p>}
+        </Card>
+        <Card>
+          <p className="text-xs text-stone-500">Lucro previsto por unidade</p>
+          {profit == null
+            ? <p className="text-sm text-stone-500">{salePrice(i) == null ? 'Defina o preço de venda' : 'Informe o custo de aquisição'}</p>
+            : <p className={`text-lg font-semibold tabular ${profit >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{formatCents(profit)}</p>}
+        </Card>
       </div>
       {(i.description || i.notes) && <Card className="mb-4"><p className="text-sm whitespace-pre-line text-stone-700">{i.description}</p>{i.notes && <p className="mt-2 text-sm text-stone-500">{i.notes}</p>}</Card>}
+
+      <CostAdditionsCard item={i} canOperate={canOperate} who={who} onAdd={() => setAddingCost(true)} />
 
       <Card>
         <h2 className="mb-2 font-semibold">Movimentações</h2>
@@ -226,7 +303,125 @@ export function InventoryDetailPage() {
 
       {editing && <EditItemModal item={i} onClose={() => setEditing(false)} />}
       {adjusting && <AdjustModal item={i} onClose={() => setAdjusting(false)} />}
+      {addingCost && <AddCostModal item={i} onClose={() => setAddingCost(false)} />}
     </div>
+  )
+}
+
+function CostAdditionsCard({ item, canOperate, who, onAdd }: { item: InventoryItem; canOperate: boolean; who: (id: string) => string; onAdd: () => void }) {
+  const q = useQuery({ queryKey: ['cost-additions', item.id], queryFn: () => listCostAdditions(item.id) })
+  const [reversing, setReversing] = useState<CostAddition | null>(null)
+  const active = q.data?.filter((a) => !a.reversed_at) ?? []
+  const canAdd = canOperate && !item.archived_at && item.quantity_on_hand > 0
+
+  return (
+    <Card className="mb-4">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="font-semibold">Gastos para deixar vendável</h2>
+        {active.length > 0 && <span className="text-sm text-stone-600">Total <Money value={item.cost_additions_total} /></span>}
+      </div>
+      {q.isLoading && <Loading />}
+      {q.error && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
+      {q.data && q.data.length === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-stone-500">Conserto, peças, limpeza… o que você gastar na peça entra no custo dela.</p>
+          {canAdd && <Button variant="secondary" onClick={onAdd}>Acrescentar custo</Button>}
+        </div>
+      )}
+      {q.data && q.data.length > 0 && (
+        <ul className="divide-y divide-stone-100">
+          {q.data.map((a) => (
+            <li key={a.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+              <div className="min-w-0">
+                <p className={a.reversed_at ? 'text-stone-400 line-through' : ''}>{a.description}</p>
+                <p className="text-xs text-stone-500">
+                  {formatDate(a.occurred_on)} · {who(a.created_by)}{a.units_at_addition > 1 && ` · dividido por ${a.units_at_addition} un.`}
+                  {a.reversed_at && <> · estornado em {formatDateTime(a.reversed_at)}{a.reversal_reason && ` (${a.reversal_reason})`}</>}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Money value={a.amount} className={a.reversed_at ? 'text-stone-400 line-through' : 'font-semibold'} />
+                {canOperate && !a.reversed_at && <Button variant="ghost" className="text-xs" onClick={() => setReversing(a)}>Estornar</Button>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {reversing && <ReverseCostModal addition={reversing} onClose={() => setReversing(null)} />}
+    </Card>
+  )
+}
+
+function AddCostModal({ item, onClose }: { item: InventoryItem; onClose: () => void }) {
+  const invalidate = useInvalidateAll()
+  const [clientRef] = useState(newClientRef)
+  const [amount, setAmount] = useState('')
+  const [description, setDescription] = useState('')
+  const [date, setDate] = useState(today())
+  const [error, setError] = useState<string>()
+  const mutation = useMutation({
+    mutationFn: (cents: number) => addCost({ itemId: item.id, amount: centsToDecimal(cents), description: description.trim(), occurredOn: date, clientRef }),
+    onSuccess: () => { invalidate(); onClose() },
+  })
+  const cents = parseMoneyToCents(amount)
+  const newUnitCents = cents && cents > 0 ? toCents(item.unit_total_cost) + Math.round(cents / item.quantity_on_hand) : null
+  const priceCents = salePrice(item) == null ? null : toCents(salePrice(item))
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!cents || cents <= 0) return setError('Informe um valor maior que zero.')
+    if (!description.trim()) return setError('Descreva o gasto (ex.: pneus novos).')
+    setError(undefined)
+    mutation.mutate(cents)
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Acrescentar custo">
+      <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+        <p className="text-sm text-stone-600">
+          O que você gastou para deixar <strong>{item.name}</strong> pronta para vender. O valor entra no custo da mercadoria
+          {item.quantity_on_hand > 1 && <> e é dividido pelas <strong>{item.quantity_on_hand} un.</strong> em estoque</>}.
+        </p>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Valor">{(id) => <MoneyInput id={id} value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />}</Field>
+          <Field label="Data">{(id) => <Input id={id} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}</Field>
+        </div>
+        <Field label="Descrição">{(id) => <Input id={id} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} placeholder="Ex.: troca de pneus" />}</Field>
+        {newUnitCents != null && (
+          <p className="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700" aria-live="polite">
+            Novo custo por unidade: <strong className="tabular">{formatCents(newUnitCents)}</strong>
+            {priceCents != null && item.unit_cost != null && <> · Lucro previsto: <strong className={`tabular ${priceCents - newUnitCents >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{formatCents(priceCents - newUnitCents)}</strong></>}
+          </p>
+        )}
+        {(error || mutation.error) && <Alert>{error ?? errorMessage(mutation.error)}</Alert>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button type="submit" loading={mutation.isPending}>Acrescentar</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function ReverseCostModal({ addition, onClose }: { addition: CostAddition; onClose: () => void }) {
+  const invalidate = useInvalidateAll()
+  const [reason, setReason] = useState('')
+  const mutation = useMutation({
+    mutationFn: () => reverseCost(addition.id, reason.trim() || null),
+    onSuccess: () => { invalidate(); onClose() },
+  })
+  return (
+    <Modal open onClose={onClose} title="Estornar gasto">
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-stone-600">O gasto <strong>{addition.description}</strong> (<Money value={addition.amount} />) sai do custo da mercadoria. O registro continua no histórico.</p>
+        <Field label="Motivo" optional>{(id) => <Input id={id} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Ex.: lançado em duplicidade" />}</Field>
+        {mutation.error && <Alert>{errorMessage(mutation.error)}</Alert>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button type="button" variant="danger" loading={mutation.isPending} onClick={() => mutation.mutate()}>Estornar</Button>
+        </div>
+      </div>
+    </Modal>
   )
 }
 

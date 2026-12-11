@@ -97,7 +97,7 @@ function SaleForm({ draft, stock }: { draft?: Awaited<ReturnType<typeof getSale>
   const totalCents = Math.max(0, subtotalCents - discountCents)
   const costCents = lines.reduce((acc, l) => {
     const lot = byId.get(l.lotId); const q = Number(l.quantity)
-    return lot?.unit_cost != null && Number.isInteger(q) ? acc + q * toCents(lot.unit_cost) : acc
+    return lot?.unit_total_cost != null && Number.isInteger(q) ? acc + q * toCents(lot.unit_total_cost) : acc
   }, 0)
 
   const mutation = useMutation({
@@ -152,7 +152,7 @@ function SaleForm({ draft, stock }: { draft?: Awaited<ReturnType<typeof getSale>
                     <div className="mb-2 flex items-start justify-between gap-2">
                       <div>
                         <p className="font-medium">{lot?.name ?? 'Mercadoria indisponível'}</p>
-                        <p className="text-xs text-stone-500">{lot ? `${lot.quantity_on_hand} disponível · custo ${lot.unit_cost == null ? 'não informado' : formatCents(toCents(lot.unit_cost))}` : ''}</p>
+                        <p className="text-xs text-stone-500">{lot ? `${lot.quantity_on_hand} disponível · custo ${lot.unit_total_cost == null ? 'não informado' : formatCents(toCents(lot.unit_total_cost))}` : ''}</p>
                       </div>
                       <Button type="button" variant="ghost" aria-label={`Remover ${lot?.name ?? 'item'}`} onClick={() => setLines((ls) => ls.filter((x) => x.lotId !== l.lotId))}>✕</Button>
                     </div>

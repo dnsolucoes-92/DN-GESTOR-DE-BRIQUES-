@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
-import { cancelExpense, createExpense, listExpenses, listPayments, listPurchases, listSales } from '../lib/api'
+import { cancelExpense, createExpense, listCostAdditionsInPeriod, listExpenses, listPayments, listPurchases, listSales } from '../lib/api'
 import { useBusiness } from '../lib/business'
 import { formatDate, today } from '../lib/dates'
 import { errorMessage } from '../lib/errors'
@@ -77,6 +77,7 @@ function Movements() {
   const [period, setPeriod] = usePeriod('month')
   const pays = useQuery({ queryKey: ['payments', business.id, period.from, period.to], queryFn: () => listPayments(business.id, period.from, period.to) })
   const exps = useQuery({ queryKey: ['expenses', business.id, period.from, period.to], queryFn: () => listExpenses(business.id, period.from, period.to) })
+  const adds = useQuery({ queryKey: ['cost-additions-period', business.id, period.from, period.to], queryFn: () => listCostAdditionsInPeriod(business.id, period.from, period.to) })
 
   type Row = { id: string; date: string; label: string; amount: string; dir: 'in' | 'out'; voided: boolean; link?: string; detail?: string }
   const rows: Row[] = [
@@ -90,6 +91,11 @@ function Movements() {
       id: e.id, date: e.expense_date, amount: e.amount, dir: 'out' as const, voided: Boolean(e.cancelled_at),
       label: `Despesa: ${e.description}`, link: '/despesas', detail: e.cancelled_at ? 'cancelada' : EXPENSE_LABELS[e.category],
     })),
+    ...(adds.data ?? []).map((a) => ({
+      id: a.id, date: a.occurred_on, amount: a.amount, dir: 'out' as const, voided: Boolean(a.reversed_at),
+      label: `Preparação: ${a.description}`, link: `/estoque/${a.inventory_item_id}`,
+      detail: [a.item_name, a.reversed_at && 'estornado'].filter(Boolean).join(' · '),
+    })),
   ].sort((a, b) => b.date.localeCompare(a.date))
   const active = rows.filter((r) => !r.voided)
   const inC = active.filter((r) => r.dir === 'in').reduce((a, r) => a + toCents(r.amount), 0)
@@ -98,9 +104,9 @@ function Movements() {
   return (
     <>
       <div className="mb-4"><PeriodPicker value={period} onChange={setPeriod} /></div>
-      {(pays.isLoading || exps.isLoading) && <Loading />}
-      {(pays.error || exps.error) && <ErrorState error={pays.error ?? exps.error} onRetry={() => { pays.refetch(); exps.refetch() }} />}
-      {pays.data && exps.data && (
+      {(pays.isLoading || exps.isLoading || adds.isLoading) && <Loading />}
+      {(pays.error || exps.error || adds.error) && <ErrorState error={pays.error ?? exps.error ?? adds.error} onRetry={() => { pays.refetch(); exps.refetch(); adds.refetch() }} />}
+      {pays.data && exps.data && adds.data && (
         <>
           <div className="mb-3 grid grid-cols-3 gap-3">
             <Card><p className="text-xs text-stone-500">Entradas</p><p className="font-semibold text-emerald-700 tabular">{formatCents(inC)}</p></Card>

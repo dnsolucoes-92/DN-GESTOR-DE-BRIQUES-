@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 import type {
-  Business, Category, Contact, Expense, InventoryItem, Member, Membership, Payment, Purchase, PurchaseItem,
+  Business, Category, Contact, CostAddition, Expense, InventoryItem, Member, Membership, Payment, Purchase, PurchaseItem,
   Role, Sale, SaleItem, StockMovement, Subscription, Summary,
 } from './types'
 
@@ -132,6 +132,33 @@ export async function createInventoryItem(businessId: string, data: Record<strin
 }
 export async function updateInventoryItem(id: string, data: Record<string, unknown>) {
   unwrap(await supabase.from('inventory_items').update(data).eq('id', id))
+}
+/** Cadastra a mercadoria e seus acréscimos de custo numa única transação. */
+export async function registerInventoryItem(businessId: string, data: Record<string, unknown>): Promise<string> {
+  return unwrap(await supabase.rpc('inventory_item_register', { p_business_id: businessId, p_data: data })) as string
+}
+export async function listCostAdditions(itemId: string): Promise<CostAddition[]> {
+  return unwrap(await supabase.from('inventory_cost_additions')
+    .select('id, inventory_item_id, amount, description, occurred_on, units_at_addition, created_by, created_at, reversed_at, reversed_by, reversal_reason')
+    .eq('inventory_item_id', itemId).order('created_at', { ascending: false })) as CostAddition[]
+}
+/** clientRef torna o envio idempotente (duplo clique / nova tentativa não duplica o gasto). */
+/** Gastos de preparação no período (saída de caixa), com o nome da mercadoria. */
+export async function listCostAdditionsInPeriod(businessId: string, from: string, to: string): Promise<(CostAddition & { item_name: string | null })[]> {
+  const rows = unwrap(await supabase.from('inventory_cost_additions')
+    .select('id, inventory_item_id, amount, description, occurred_on, units_at_addition, created_by, created_at, reversed_at, reversed_by, reversal_reason, item:inventory_items(name)')
+    .eq('business_id', businessId).gte('occurred_on', from).lte('occurred_on', to)
+    .order('occurred_on', { ascending: false }).limit(LIST_LIMIT)) as unknown as (CostAddition & { item: { name: string } | null })[]
+  return rows.map(({ item, ...a }) => ({ ...a, item_name: item?.name ?? null }))
+}
+export async function addCost(input: { itemId: string; amount: string; description: string; occurredOn: string; clientRef: string }) {
+  return unwrap(await supabase.rpc('inventory_cost_add', {
+    p_inventory_item_id: input.itemId, p_amount: input.amount, p_description: input.description,
+    p_occurred_on: input.occurredOn, p_client_ref: input.clientRef,
+  })) as string
+}
+export async function reverseCost(additionId: string, reason: string | null) {
+  unwrap(await supabase.rpc('inventory_cost_reverse', { p_addition_id: additionId, p_reason: reason }))
 }
 export async function adjustStock(itemId: string, quantity: number, reason: string) {
   unwrap(await supabase.rpc('stock_adjust', { p_inventory_item_id: itemId, p_quantity: quantity, p_reason: reason }))

@@ -58,8 +58,8 @@ export function DashboardPage() {
               <Link to="/financeiro?aba=receber" className="block rounded-xl focus-visible:outline-2 focus-visible:outline-brand-600 hover:ring-2 hover:ring-brand-600/20"><Stat label="A receber" value={formatMoney(s.receivable)} hint={`${s.receivable_count} venda(s) em aberto`} /></Link>
               <Link to="/financeiro?aba=pagar" className="block rounded-xl focus-visible:outline-2 focus-visible:outline-brand-600 hover:ring-2 hover:ring-brand-600/20"><Stat label="A pagar" value={formatMoney(s.payable)} hint={`${s.payable_count} compra(s) em aberto`} /></Link>
               <Link to="/estoque" className="block rounded-xl focus-visible:outline-2 focus-visible:outline-brand-600 hover:ring-2 hover:ring-brand-600/20"><Stat label="Estoque (custo)" value={formatMoney(s.stock_value)}
-                hint={s.stock_unknown_cost_lots > 0 ? `${s.stock_unknown_cost_lots} item(ns) sem custo informado` : 'Quanto foi pago no que está disponível'} /></Link>
-              <Stat label="Mercadorias disponíveis" value={`${s.stock_units} un.`} hint={`Venda potencial: ${formatMoney(s.stock_potential)}`} />
+                hint={s.stock_unknown_cost_lots > 0 ? `${s.stock_unknown_cost_lots} item(ns) sem custo informado` : 'Pago + gastos de preparação no que está disponível'} /></Link>
+              <Stat label="Mercadorias disponíveis" value={`${s.stock_units} un.`} hint={s.stock_unpriced_lots > 0 && s.stock_unpriced_lots === s.stock_lots ? 'Defina preços para ver a venda potencial' : `Venda potencial: ${formatMoney(s.stock_potential)}${s.stock_unpriced_lots > 0 ? ` (${s.stock_unpriced_lots} sem preço)` : ''}`} />
             </div>
           </section>
 
