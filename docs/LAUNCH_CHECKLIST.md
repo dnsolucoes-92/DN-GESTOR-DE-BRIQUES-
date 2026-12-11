@@ -6,10 +6,10 @@ Estado em 11/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 
 | # | Item | Estado | Ação |
 | --- | --- | --- | --- |
-| B1 | Projeto Supabase de produção criado e migrations aplicadas | ⛔ | Requer decisão/conta do responsável. Nenhuma migration foi aplicada em ambiente remoto. |
-| B2 | Hospedagem do front-end (build estático) | ⛔ | Escolher provedor (Vercel, Netlify, Cloudflare Pages…) e configurar as variáveis `VITE_SUPABASE_*`. Configurar fallback de SPA (todas as rotas → `index.html`). |
-| B3 | Auth em produção: confirmação de e-mail, URL do site, SMTP próprio | ⛔ | O SMTP padrão do Supabase tem limite baixo de envios; configurar SMTP próprio antes de abrir cadastro. |
-| B4 | Cobrança/planos do SaaS (preço, período de teste, provedor de pagamento) | ⛔ | Decisão de negócio e compromisso externo — aguardando definição do responsável. Sem isso o app funciona como gratuito/sem limite além de 20 negócios por conta. |
+| B1 | Projeto Supabase de produção criado e migrations aplicadas | ✅ | Projeto `organizador-de-briques` (sa-east-1, ref `tkwbirhdvrlwaoisxjbm`), criado em 11/12/2026. As 4 migrations foram aplicadas e o esquema foi conferido contra o banco testado (funções, políticas, grants e colunas idênticos por hash). O acesso anônimo à API é recusado (401). |
+| B2 | Hospedagem do front-end (build estático) | ⛔ | `vercel.json` pronto (fallback de SPA, cabeçalhos, cache). Criar o projeto na Vercel foi recusado (403: falta de permissão no time `dnsolucoes-92`). Falta: criar o projeto pelo painel, importando o repositório, com `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (chave publicável do projeto). |
+| B3 | Auth em produção: confirmação de e-mail, URL do site, SMTP próprio | ⛔ | O SMTP padrão do Supabase tem limite baixo de envios; configurar SMTP próprio antes de abrir cadastro. Também configurar, em Supabase → Authentication → URL Configuration, o *Site URL* e as *Redirect URLs* com o domínio final (necessário para a confirmação de e-mail e para a recuperação de senha). |
+| B4 | Cobrança: assinatura com teste grátis (decidido em 11/12/2026) | ⛔ | Faltam o provedor de pagamento (Stripe, Mercado Pago ou Asaas), o preço e a duração do teste. |
 | B5 | Termos de uso e política de privacidade (LGPD) para cadastro público | ⛔ | Texto jurídico a definir; o app guarda e-mail e dados comerciais de terceiros (contatos). |
 
 ## Segurança, autenticação e autorização
