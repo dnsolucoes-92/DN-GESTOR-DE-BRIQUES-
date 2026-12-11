@@ -8,6 +8,11 @@ export interface Business {
   module_expenses: boolean
   module_contacts: boolean
 }
+export type SubscriptionStatus = 'trialing' | 'active' | 'past_due' | 'canceled'
+export interface Subscription {
+  business_id: string; status: SubscriptionStatus; trial_ends_at: string; paid_until: string | null
+  asaas_subscription_id: string | null; updated_at: string
+}
 export interface Membership { business_id: string; role: Role; businesses: Business }
 export interface Member { user_id: string; email: string; role: Role; created_at: string }
 

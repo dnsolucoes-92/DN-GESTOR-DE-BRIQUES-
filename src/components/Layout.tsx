@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet } from 'react-router'
 import { useBusiness } from '../lib/business'
 import { supabase } from '../lib/supabase'
 
@@ -53,6 +53,7 @@ export function Layout() {
           <BusinessSwitcher current={business.id} businesses={businesses} onSelect={select} compact />
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-28 lg:px-8 lg:pb-10">
+          <BillingBanner />
           <Outlet />
         </main>
       </div>
@@ -67,6 +68,37 @@ export function Layout() {
       </nav>
     </div>
   )
+}
+
+function BillingBanner() {
+  const { billing, canAdmin } = useBusiness()
+  const plural = (n: number) => `${n} ${n === 1 ? 'dia' : 'dias'}`
+  const cta = canAdmin
+    ? <Link to="/configuracoes#assinatura" className="font-semibold underline underline-offset-2">Assinar agora</Link>
+    : <span>Peça ao proprietário do negócio para assinar.</span>
+
+  if (billing.phase === 'locked') {
+    return (
+      <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <strong>Modo somente consulta.</strong> A assinatura deste negócio não está ativa: seus dados continuam aqui, mas novas operações estão bloqueadas. {cta}
+      </div>
+    )
+  }
+  if (billing.phase === 'grace') {
+    return (
+      <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <strong>Pagamento pendente.</strong> Faltam {plural(billing.daysLeft)} para o negócio entrar em modo somente consulta. {canAdmin && <Link to="/configuracoes#assinatura" className="font-semibold underline underline-offset-2">Ver fatura</Link>}
+      </div>
+    )
+  }
+  if (billing.phase === 'trial' && !billing.subscribed) {
+    return (
+      <div role="status" className="mb-4 rounded-xl border border-brand-100 bg-brand-50 px-4 py-2.5 text-sm text-brand-800">
+        Teste grátis: {billing.daysLeft <= 1 ? 'termina hoje' : `faltam ${plural(billing.daysLeft)}`}. {cta}
+      </div>
+    )
+  }
+  return null
 }
 
 export function MorePage() {

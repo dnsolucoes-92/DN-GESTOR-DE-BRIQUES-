@@ -60,3 +60,20 @@ export async function rpc<T = unknown>(
 }
 
 export const num = (v: unknown) => Number(v)
+
+/** Executa SQL como o servidor (service_role), como fazem as Edge Functions. */
+export async function asService<T = Record<string, unknown>>(db: Db, sql: string, params: unknown[] = []): Promise<T[]> {
+  const client = await db.connect()
+  try {
+    await client.query('begin')
+    await client.query('set local role service_role')
+    const res = await client.query(sql, params)
+    await client.query('commit')
+    return res.rows as T[]
+  } catch (err) {
+    await client.query('rollback').catch(() => {})
+    throw err
+  } finally {
+    client.release()
+  }
+}

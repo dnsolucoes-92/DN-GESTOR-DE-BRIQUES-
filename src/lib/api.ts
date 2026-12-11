@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 import type {
   Business, Category, Contact, Expense, InventoryItem, Member, Membership, Payment, Purchase, PurchaseItem,
-  Role, Sale, SaleItem, StockMovement, Summary,
+  Role, Sale, SaleItem, StockMovement, Subscription, Summary,
 } from './types'
 
 /** Lança o erro do Supabase (exibido pela UI) em vez de devolver dados parciais. */
@@ -11,6 +11,36 @@ function unwrap<T>(res: { data: T | null; error: unknown }): T {
 }
 
 const LIST_LIMIT = 500
+
+// ---------- Assinatura ----------
+export async function getSubscription(businessId: string): Promise<Subscription | null> {
+  return unwrap(await supabase.from('business_subscriptions')
+    .select('business_id, status, trial_ends_at, paid_until, asaas_subscription_id, updated_at')
+    .eq('business_id', businessId).maybeSingle()) as Subscription | null
+}
+
+export interface CheckoutResult { invoiceUrl: string | null; dueDate: string | null; subscriptionId: string }
+
+/** Cria/reaproveita a assinatura no Asaas (Edge Function; a chave do Asaas fica só no servidor). */
+export async function startCheckout(input: { businessId: string; cpfCnpj?: string; name?: string }): Promise<CheckoutResult> {
+  return invokeBilling({ action: 'checkout', ...input }) as Promise<CheckoutResult>
+}
+export async function cancelSubscription(businessId: string): Promise<void> {
+  await invokeBilling({ action: 'cancel', businessId })
+}
+async function invokeBilling(body: Record<string, unknown>): Promise<unknown> {
+  const { data, error } = await supabase.functions.invoke('billing', { body })
+  if (error) {
+    // FunctionsHttpError traz a resposta; a função devolve { error: mensagem em português }.
+    const ctx = (error as { context?: unknown }).context
+    if (ctx instanceof Response) {
+      const body = await ctx.json().catch(() => null) as { error?: string } | null
+      if (body?.error) throw new Error(body.error)
+    }
+    throw error
+  }
+  return data
+}
 
 // ---------- Negócios e membros ----------
 export async function listMemberships(userId: string): Promise<Membership[]> {

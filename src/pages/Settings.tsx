@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { addMember, createCategory, deleteCategory, listCategories, listMembers, removeMember, renameCategory, updateBusiness, updateMemberRole } from '../lib/api'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { addMember, cancelSubscription, createCategory, deleteCategory, listCategories, listMembers, removeMember, renameCategory, startCheckout, updateBusiness, updateMemberRole, type CheckoutResult } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useBusiness } from '../lib/business'
+import { PLAN_PRICE_LABEL } from '../lib/billing'
+import { formatDate } from '../lib/dates'
 import { errorMessage } from '../lib/errors'
 import { ROLE_LABELS, type Role } from '../lib/types'
 import { useInvalidateAll } from '../components/ops'
@@ -36,6 +38,7 @@ export function SettingsPage() {
         {rename.error && <div className="mt-2"><Alert>{errorMessage(rename.error)}</Alert></div>}
         {rename.isSuccess && <p className="mt-2 text-sm text-emerald-700">Nome atualizado.</p>}
       </Card>
+      <SubscriptionCard />
       <Modules />
       <Categories />
       <Members />
@@ -48,6 +51,103 @@ export function SettingsPage() {
         {creating && <SetupWizard onCancel={() => setCreating(false)} onCreated={async (id) => { await invalidate(); select(id); setCreating(false) }} />}
       </Modal>
     </div>
+  )
+}
+
+function SubscriptionCard() {
+  const { business, billing, canAdmin } = useBusiness()
+  const qc = useQueryClient()
+  const ref = useRef<HTMLDivElement>(null)
+  const [asking, setAsking] = useState(false)
+  const [doc, setDoc] = useState('')
+  const [holder, setHolder] = useState('')
+  const [result, setResult] = useState<CheckoutResult>()
+  const sub = qc.getQueryData<{ trial_ends_at: string; paid_until: string | null }>(['subscription', business.id])
+  const refresh = () => qc.invalidateQueries({ queryKey: ['subscription', business.id] })
+
+  useEffect(() => {
+    if (window.location.hash === '#assinatura') ref.current?.scrollIntoView({ block: 'start' })
+  }, [])
+
+  const checkout = useMutation({
+    mutationFn: (withDoc: boolean) => startCheckout({
+      businessId: business.id,
+      ...(withDoc ? { cpfCnpj: doc, name: holder.trim() || undefined } : {}),
+    }),
+    onSuccess: (r) => { setResult(r); setAsking(false); refresh() },
+  })
+  const cancel = useMutation({ mutationFn: () => cancelSubscription(business.id), onSuccess: () => { setResult(undefined); refresh() } })
+
+  const status = {
+    trial: `Teste grátis até ${formatDate(sub?.trial_ends_at)}${billing.subscribed ? ' · assinatura criada; a 1ª cobrança vence no fim do teste' : ''}`,
+    active: `Ativa · pago até ${formatDate(sub?.paid_until)}${billing.subscribed ? '' : ' · renovação cancelada'}`,
+    grace: `Pagamento pendente · modo somente consulta em ${billing.daysLeft} ${billing.daysLeft === 1 ? 'dia' : 'dias'}`,
+    locked: 'Inativa · modo somente consulta',
+  }[billing.phase]
+  const tone = billing.phase === 'locked' ? 'text-red-700' : billing.phase === 'grace' ? 'text-amber-700' : 'text-emerald-700'
+
+  return (
+    <Card>
+      <div ref={ref} id="assinatura" className="scroll-mt-20">
+        <h2 className="font-semibold">Assinatura</h2>
+        <p className={`mt-1 text-sm font-medium ${tone}`}>{status}</p>
+        <p className="mt-1 text-sm text-stone-500">Plano único: {PLAN_PRICE_LABEL}, com tudo incluído. Pague por Pix, boleto ou cartão. Sem fidelidade.</p>
+
+        {canAdmin ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {billing.subscribed ? (
+              <Button variant="secondary" loading={checkout.isPending} onClick={() => checkout.mutate(false)}>Ver fatura em aberto</Button>
+            ) : (
+              <Button onClick={() => { checkout.reset(); setAsking(true) }}>Assinar por {PLAN_PRICE_LABEL}</Button>
+            )}
+            {billing.subscribed && (
+              <Button variant="ghost" loading={cancel.isPending}
+                onClick={() => window.confirm('Cancelar a assinatura? Nenhuma nova cobrança será gerada. Você continua usando até o fim do período já pago; depois o negócio fica em modo somente consulta.') && cancel.mutate()}>
+                Cancelar assinatura
+              </Button>
+            )}
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-stone-500">Somente o proprietário ou um administrador pode gerenciar a assinatura.</p>
+        )}
+
+        {result && (
+          <div className="mt-3">
+            <Alert tone="success">
+              {result.invoiceUrl ? (
+                <>Assinatura pronta. {result.dueDate && <>Primeira fatura vence em {formatDate(result.dueDate)}. </>}
+                  <a href={result.invoiceUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">Abrir fatura para pagar</a>
+                  <span className="block text-xs">A liberação é automática assim que o pagamento for confirmado.</span></>
+              ) : 'Assinatura ativa. Não há fatura em aberto no momento.'}
+            </Alert>
+          </div>
+        )}
+        {cancel.isSuccess && <p className="mt-2 text-sm text-stone-600">Assinatura cancelada. Nenhuma nova cobrança será gerada.</p>}
+        {(checkout.error && !asking) && <div className="mt-2"><Alert>{errorMessage(checkout.error)}</Alert></div>}
+        {cancel.error && <div className="mt-2"><Alert>{errorMessage(cancel.error)}</Alert></div>}
+      </div>
+
+      <Modal open={asking} title="Assinar o Organizador de Briques" onClose={() => setAsking(false)}>
+        <form className="flex flex-col gap-3" onSubmit={(e: FormEvent) => { e.preventDefault(); checkout.mutate(true) }}>
+          <p className="text-sm text-stone-600">
+            {PLAN_PRICE_LABEL}. {billing.phase === 'trial'
+              ? <>Nada é cobrado agora: a primeira fatura vence em <strong>{formatDate(sub?.trial_ends_at)}</strong>, no fim do teste grátis.</>
+              : 'A primeira fatura vence hoje e a liberação é automática após o pagamento.'}
+          </p>
+          <Field label="CPF ou CNPJ do responsável" hint="Exigido para emitir a cobrança. Enviado ao Asaas, nosso processador de pagamentos.">
+            {(id) => <Input id={id} inputMode="numeric" autoComplete="off" required maxLength={18} value={doc} onChange={(e) => setDoc(e.target.value)} placeholder="000.000.000-00" />}
+          </Field>
+          <Field label="Nome na cobrança (opcional)" hint={`Se vazio, usamos "${business.name}".`}>
+            {(id) => <Input id={id} maxLength={120} value={holder} onChange={(e) => setHolder(e.target.value)} />}
+          </Field>
+          {checkout.error && <Alert>{errorMessage(checkout.error)}</Alert>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setAsking(false)}>Voltar</Button>
+            <Button type="submit" loading={checkout.isPending} disabled={doc.replace(/\D/g, '').length < 11}>Continuar para pagamento</Button>
+          </div>
+        </form>
+      </Modal>
+    </Card>
   )
 }
 
@@ -117,7 +217,7 @@ function Categories() {
                 <span className="truncate">{c.name}</span>
                 {canAdmin && (
                   <div className="flex gap-1">
-                    <Button variant="ghost" className="text-xs" onClick={() => { rename.reset(); setEditing({ id: c.id, name: c.name }) }}>Renomear</Button>
+                    <Button variant="ghost" className="text-xs" disabled={!canOperate} onClick={() => { rename.reset(); setEditing({ id: c.id, name: c.name }) }}>Renomear</Button>
                     <Button variant="ghost" className="text-xs" disabled={remove.isPending}
                       onClick={() => window.confirm(`Excluir a categoria "${c.name}"?`) && remove.mutate(c.id)}>Excluir</Button>
                   </div>
