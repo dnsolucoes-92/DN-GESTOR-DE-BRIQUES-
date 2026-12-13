@@ -30,11 +30,32 @@ async function signUp(page, email) {
   await page.getByRole('button', { name: /Criar conta/ }).last().click()
   await page.getByLabel('E-mail').fill(email)
   await page.getByLabel('Senha').fill('senha-segura-123')
+  await page.getByRole('checkbox', { name: /Li e aceito/ }).check()
   await page.getByRole('button', { name: 'Criar conta' }).click()
 }
 
 try {
   const page = await newPage()
+
+  // 0. Termos e privacidade: públicos e exigidos no cadastro
+  await page.goto(`${BASE}/termos`)
+  await page.getByRole('heading', { name: 'Termos de Uso' }).waitFor()
+  let tl = await page.locator('article').innerText()
+  assert.match(tl, /Responsável E2E/)
+  assert.match(tl, /contato-e2e@exemplo\.com/)
+  assert.doesNotMatch(tl, /a definir|Rascunho/)
+  await page.getByRole('link', { name: 'Política de Privacidade' }).last().click()
+  await page.getByRole('heading', { name: 'Política de Privacidade' }).waitFor()
+  assert.match(await page.locator('article').innerText(), /Asaas/)
+  await page.goto(BASE)
+  await page.getByRole('button', { name: /Criar conta/ }).last().click()
+  await page.getByLabel('E-mail').fill(`sem-aceite+${run}@exemplo.com`)
+  await page.getByLabel('Senha').fill('senha-segura-123')
+  await page.getByRole('button', { name: 'Criar conta' }).click()
+  assert.equal(await page.getByRole('checkbox', { name: /Li e aceito/ }).evaluate((el) => el.validity.valueMissing), true)
+  await page.waitForTimeout(500)
+  await page.getByRole('heading', { name: 'Criar conta' }).waitFor() // não saiu da tela de cadastro
+  step('termos e privacidade públicos; cadastro sem aceite é barrado')
 
   // 1. Criar conta e negócio
   await signUp(page, `ana+${run}@exemplo.com`)
@@ -348,6 +369,9 @@ try {
 
   // 13. Assinatura (Edge Functions reais em Deno + Asaas falso; tests/e2e/functions.sh)
   const psql = (sql) => execFileSync('psql', ['postgres://postgres:postgres@localhost:5432/briques_e2e', '-qAtc', sql]).toString().trim()
+  assert.equal(psql(`select raw_user_meta_data->>'terms_version' from auth.users where email = 'ana+${run}@exemplo.com'`), '2026-12-13')
+  assert.equal(psql(`select count(*) from auth.users where email = 'sem-aceite+${run}@exemplo.com'`), '0')
+  step('aceite dos termos registrado na conta (versão 2026-12-13)')
   const ana = relogin
   const expected400 = true
   await ana.getByText('Teste grátis: faltam 14 dias').waitFor()

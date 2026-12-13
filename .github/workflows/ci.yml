@@ -32,3 +32,5 @@ jobs:
         env:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_ANON_KEY: ci-placeholder
+          VITE_LEGAL_NAME: CI
+          VITE_LEGAL_EMAIL: ci@example.com

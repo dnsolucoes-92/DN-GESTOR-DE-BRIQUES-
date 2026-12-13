@@ -12,7 +12,7 @@ Estado em 11/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 | B2.2 | Fluxo principal em produção | ✅ | Testado em 13/12/2026 no site publicado (celular emulado): login, criação do negócio (teste grátis de 14 dias), compra, venda com margem correta e tela Início, sem erros nem overflow. Conta de teste: `briques.teste.deploy2026@mailinator.com`, negócio "Teste de Produção" (login bloqueado). Reteste em 13/12/2026: o link de confirmação ainda leva para `localhost:3000`. |
 | B3 | Auth em produção: SMTP próprio | ⛔ | URL do site resolvida (B2.1). O SMTP padrão do Supabase está limitado a **2 e-mails por hora** (lido da configuração em 13/12/2026). Conta no Resend criada e chave de API funcionando, mas sem domínio verificado. O usuário decidiu deixar o domínio para depois. **Falta:** domínio próprio → verificar no Resend (registros DNS) → configurar o SMTP do Supabase Auth (`smtp.resend.com`, porta 465, usuário `resend`) e aumentar o limite de envios. |
 | B4 | Cobrança: Asaas, R$ 49,90/mês, 14 dias grátis | 🟡 | **Testado de ponta a ponta no Asaas sandbox em 13/12/2026**, pelo site publicado: segredos `ASAAS_API_KEY`/`ASAAS_WEBHOOK_TOKEN` ativos (funções saíram do 503); checkout com CPF de teste criou a assinatura (1ª fatura no fim do teste grátis); webhook `PAYMENT_CREATED` aceito com o token; pagamento confirmado no painel do sandbox → `PAYMENT_RECEIVED` → assinatura `active` com `paid_until` +1 mês; cancelamento pelo app → `canceled`, mantendo o período pago. **Falta:** trocar a chave do sandbox pela de produção (e cadastrar o webhook no Asaas de produção com o mesmo token) quando for lançar. Dados de teste em produção (negócio "Teste de Produção") mantidos: os pagamentos são imutáveis por regra do banco e o papel do banco não pode desligar essa regra. O login da conta de teste foi bloqueado (`banned_until` = 2999-12-31; testado: "User is banned"). |
-| B5 | Termos de uso e política de privacidade (LGPD) para cadastro público | ⛔ | Texto jurídico a definir; o app guarda e-mail e dados comerciais de terceiros (contatos). |
+| B5 | Termos de uso e política de privacidade (LGPD) para cadastro público | 🟡 | Implementado em 13/12/2026: páginas públicas `/termos` e `/privacidade` (com ou sem login), aceite obrigatório no cadastro com a versão registrada na conta (`raw_user_meta_data.terms_version`), links no login e em Configurações. Responsável e contato vêm de `VITE_LEGAL_NAME`/`VITE_LEGAL_EMAIL`; o build de produção falha sem eles. Testado no E2E (aceite exigido e registrado). **Falta:** o usuário informar nome e e-mail de contato e publicar; revisão por advogado recomendada (texto-base, não parecer jurídico). Contas criadas antes não têm o aceite registrado (só a conta de teste). |
 
 ## Segurança, autenticação e autorização
 
@@ -69,7 +69,7 @@ Estado em 11/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 | --- | --- | --- |
 | Logs de banco/API | 🟡 | Disponíveis no painel do Supabase; nenhum alerta configurado |
 | Monitoramento de erros no front-end (ex.: Sentry) | ⛔ (P2) | Não integrado |
-| Backup | ⛔ | Confirmar o plano: backups diários e PITR dependem do plano do Supabase. Testar uma restauração antes do lançamento. |
+| Backup | ⛔ | Verificado em 13/12/2026 pela API: nenhum backup listado e PITR desligado (indica plano gratuito, sem backups baixáveis). Antes de dados reais: plano Pro (backups diários) ou rotina própria de `pg_dump`, e um teste de restauração. |
 | Custos | 🟡 | Supabase (plano gratuito serve para validação; Pro recomendado em produção por backups) + hospedagem estática (geralmente gratuita) |
 
 ## Build, dependências e CI
@@ -81,7 +81,7 @@ Estado em 11/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 | Build | ✅ | `npm run build` |
 | `npm audit` | ✅ | 0 vulnerabilidades na instalação |
 | Build exige `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` | ✅ | Sem elas o pacote sairia só com a tela de "configure o .env"; agora o build falha com mensagem clara. Bundle: 184 KB gzip (code-splitting por rota é P3) |
-| Workflow de CI (`.github/workflows/ci.yml`) | 🟡 | Criado, mas **não executado** no GitHub ainda |
+| Workflow de CI (`.github/workflows/ci.yml`) | ✅ | Executando no GitHub a cada push; últimas execuções com sucesso (13/12/2026) |
 
 ## Funcionalidades do Documento Mestre
 

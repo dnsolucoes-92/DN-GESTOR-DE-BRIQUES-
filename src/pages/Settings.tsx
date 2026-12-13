@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { addMember, cancelSubscription, createCategory, deleteCategory, listCategories, listMembers, removeMember, renameCategory, startCheckout, updateBusiness, updateMemberRole, type CheckoutResult } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useBusiness } from '../lib/business'
@@ -50,6 +51,9 @@ export function SettingsPage() {
       <Modal open={creating} title="Novo negócio" onClose={() => setCreating(false)}>
         {creating && <SetupWizard onCancel={() => setCreating(false)} onCreated={async (id) => { await invalidate(); select(id); setCreating(false) }} />}
       </Modal>
+      <p className="text-center text-xs text-stone-500">
+        <Link to="/termos" className="hover:underline">Termos de Uso</Link> · <Link to="/privacidade" className="hover:underline">Política de Privacidade</Link>
+      </p>
     </div>
   )
 }

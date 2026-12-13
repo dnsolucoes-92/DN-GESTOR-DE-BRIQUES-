@@ -6,6 +6,7 @@ import { useAuth } from './lib/auth'
 import { BusinessProvider, useMemberships } from './lib/business'
 import { isConfigured } from './lib/supabase'
 import { LoginPage, OnboardingPage, ResetPasswordPage } from './pages/Auth'
+import { PrivacyPage, TermsPage } from './pages/Legal'
 import { ContactDetailPage, ContactsPage } from './pages/Contacts'
 import { DashboardPage } from './pages/Dashboard'
 import { FinancePage } from './pages/Finance'
@@ -64,5 +65,14 @@ export default function App() {
   }
   if (loading) return <Loading />
   if (session && recovering) return <ResetPasswordPage onDone={finishRecovery} />
-  return <BrowserRouter>{session ? <Authenticated key={session.user.id} /> : <LoginPage />}</BrowserRouter>
+  return (
+    <BrowserRouter>
+      <Routes>
+        {/* Termos e privacidade são públicos: abrem com ou sem login. */}
+        <Route path="termos" element={<TermsPage />} />
+        <Route path="privacidade" element={<PrivacyPage />} />
+        <Route path="*" element={session ? <Authenticated key={session.user.id} /> : <LoginPage />} />
+      </Routes>
+    </BrowserRouter>
+  )
 }

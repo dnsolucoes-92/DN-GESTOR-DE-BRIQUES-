@@ -24,7 +24,7 @@ Aplicativo para quem compra mercadorias para revender: registra compras, organiz
    - com a CLI: `supabase link --project-ref <ref>` e `supabase db push`; ou
    - colando cada arquivo, em ordem, no SQL Editor.
 3. Em *Authentication → Providers*, mantenha o login por e-mail habilitado. Recomenda-se manter a confirmação de e-mail ligada em produção.
-4. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (apenas a chave **anon**).
+4. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (apenas a chave **anon**). Para o build de produção, defina também `VITE_LEGAL_NAME` e `VITE_LEGAL_EMAIL` (responsável e contato exibidos em `/termos` e `/privacidade`; sem eles o build falha).
 5. Cobrança (Asaas): publique as funções (`supabase functions deploy billing` e `supabase functions deploy asaas-webhook`; `supabase/config.toml` já desliga o JWT só do webhook), defina os segredos `ASAAS_API_KEY` e `ASAAS_WEBHOOK_TOKEN` em *Edge Functions → Secrets* e cadastre no Asaas o webhook `https://<ref>.supabase.co/functions/v1/asaas-webhook` com o mesmo token. Detalhes em `docs/ARCHITECTURE.md` → Cobrança.
 6. `npm install` e `npm run dev`. O `npm run build` exige as duas variáveis definidas (no `.env.local` ou no ambiente do provedor de hospedagem) e falha sem elas.
 

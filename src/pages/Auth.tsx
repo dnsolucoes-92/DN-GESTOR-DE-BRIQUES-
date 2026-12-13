@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router'
+import { LEGAL } from '../lib/legal'
 import { errorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import { Alert, Button, Field, Input } from '../components/ui'
@@ -20,6 +22,7 @@ export function LoginPage() {
   const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [accepted, setAccepted] = useState(false)
   const [info, setInfo] = useState<string>()
 
   const mutation = useMutation({
@@ -36,7 +39,11 @@ export function LoginPage() {
           email: email.trim(),
           password,
           // Volta para o site que está em uso (precisa estar nas Redirect URLs do Supabase Auth).
-          options: { emailRedirectTo: window.location.origin },
+          options: {
+            emailRedirectTo: window.location.origin,
+            // Registro do aceite (versão do texto); a data fica em auth.users.created_at.
+            data: { terms_version: LEGAL.version, privacy_version: LEGAL.version },
+          },
         })
         if (error) throw error
         if (!data.session) setInfo('Conta criada. Enviamos um e-mail de confirmação — confirme para entrar.')
@@ -61,6 +68,16 @@ export function LoginPage() {
             {(id) => <Input id={id} type="password" autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />}
           </Field>
         )}
+        {mode === 'signup' && (
+          <label className="flex items-start gap-2 text-sm text-stone-600">
+            <input type="checkbox" required checked={accepted} onChange={(e) => setAccepted(e.target.checked)}
+              className="mt-0.5 size-4 shrink-0 accent-brand-700" />
+            <span>
+              Li e aceito os <Link to="/termos" target="_blank" className="text-brand-700 underline">Termos de Uso</Link> e a{' '}
+              <Link to="/privacidade" target="_blank" className="text-brand-700 underline">Política de Privacidade</Link>.
+            </span>
+          </label>
+        )}
         {mutation.error && <Alert>{errorMessage(mutation.error)}</Alert>}
         {info && <Alert tone="success">{info}</Alert>}
         <Button type="submit" loading={mutation.isPending}>{mode === 'signin' ? 'Entrar' : mode === 'signup' ? 'Criar conta' : 'Enviar link'}</Button>
@@ -76,6 +93,9 @@ export function LoginPage() {
           </button>
         )}
       </div>
+      <p className="mt-6 text-center text-xs text-stone-400">
+        <Link to="/termos" className="hover:underline">Termos de Uso</Link> · <Link to="/privacidade" className="hover:underline">Privacidade</Link>
+      </p>
     </Shell>
   )
 }

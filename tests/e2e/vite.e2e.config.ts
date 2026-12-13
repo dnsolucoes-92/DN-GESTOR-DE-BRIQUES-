@@ -13,6 +13,8 @@ export default mergeConfig(base, defineConfig({
   define: {
     'import.meta.env.VITE_SUPABASE_URL': JSON.stringify('http://localhost:5173'),
     'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(anonKey),
+    'import.meta.env.VITE_LEGAL_NAME': JSON.stringify('Responsável E2E'),
+    'import.meta.env.VITE_LEGAL_EMAIL': JSON.stringify('contato-e2e@exemplo.com'),
   },
   server: {
     port: 5173,
