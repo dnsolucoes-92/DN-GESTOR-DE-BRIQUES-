@@ -32,7 +32,12 @@ export function LoginPage() {
         if (error) throw error
         setInfo('Se houver uma conta com este e-mail, enviamos um link para criar uma nova senha.')
       } else {
-        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password })
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          // Volta para o site que está em uso (precisa estar nas Redirect URLs do Supabase Auth).
+          options: { emailRedirectTo: window.location.origin },
+        })
         if (error) throw error
         if (!data.session) setInfo('Conta criada. Enviamos um e-mail de confirmação — confirme para entrar.')
       }
