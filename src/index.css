@@ -1,15 +1,79 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --color-brand-50: #ecfdf5;
-  --color-brand-100: #d1fae5;
-  --color-brand-600: #059669;
-  --color-brand-700: #047857;
-  --color-brand-800: #065f46;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Marca: verde-petróleo profundo, no estilo dos bancos digitais. */
+  --color-brand-50: #ecfdf6;
+  --color-brand-100: #d0f7e7;
+  --color-brand-200: #a3eccf;
+  --color-brand-500: #12b886;
+  --color-brand-600: #0a9a70;
+  --color-brand-700: #087a5a;
+  --color-brand-800: #07614a;
+  --color-brand-900: #064133;
+  --color-brand-950: #032a21;
+  --color-canvas: #f3f4f6;
+
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 4px 14px -4px rgb(16 24 40 / 0.06);
+  --shadow-float: 0 12px 32px -8px rgb(16 24 40 / 0.18), 0 2px 6px rgb(16 24 40 / 0.06);
+
+  --animate-enter: enter 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-sheet: sheet 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-fade: fade 0.2s ease-out both;
+  --animate-shimmer: shimmer 1.4s linear infinite;
+
+  @keyframes enter {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes sheet {
+    from { transform: translateY(100%); }
+    to { transform: none; }
+  }
+  @keyframes fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+  }
 }
 
 html { -webkit-tap-highlight-color: transparent; }
-body { @apply bg-stone-50 text-stone-900 antialiased; }
+body {
+  @apply bg-canvas text-stone-900 antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
 input, select, textarea, button { font: inherit; }
 .tabular { font-variant-numeric: tabular-nums; }
+
+/* Esqueleto de carregamento (no lugar de "Carregando…"). */
+.skeleton {
+  background: linear-gradient(90deg, rgb(231 229 228) 25%, rgb(245 245 244) 50%, rgb(231 229 228) 75%);
+  background-size: 200% 100%;
+  @apply animate-shimmer rounded-lg;
+}
+
+/* Barra de rolagem escondida em faixas horizontais (abas, atalhos). */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Fundo do cartão principal: gradiente com brilho sutil. */
+.hero-surface {
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgb(18 184 134 / 0.35) 0%, transparent 55%),
+    radial-gradient(80% 60% at 0% 100%, rgb(20 120 160 / 0.25) 0%, transparent 60%),
+    linear-gradient(160deg, #075640 0%, #053a2d 60%, #032a21 100%);
+}
+
+/* Diálogo: folha que sobe no celular, janela central no computador. */
+dialog.sheet[open] { @apply animate-sheet; }
+dialog.sheet::backdrop { background: rgb(12 10 9 / 0.45); backdrop-filter: blur(2px); }
+@media (min-width: 640px) {
+  dialog.sheet[open] { @apply animate-enter; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

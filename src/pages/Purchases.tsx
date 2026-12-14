@@ -9,8 +9,8 @@ import { centsToDecimal, centsToInput, formatCents, parseMoneyToCents, toCents }
 import type { PurchaseItem } from '../lib/types'
 import { CancelModal } from '../components/CancelModal'
 import { PaymentChoice, effectivePayMode, type PayState } from '../components/PaymentChoice'
-import { ContactSelect, PaymentModal, PaymentsList, StatusBadge, newClientRef, useInvalidateAll } from '../components/ops'
-import { Alert, Button, Card, ErrorState, Field, Input, LinkButton, Loading, Money, MoneyInput, PageHeader, Textarea } from '../components/ui'
+import { ContactSelect, OperationSummary, PaymentModal, PaymentsList, StatusBadge, newClientRef, useInvalidateAll } from '../components/ops'
+import { Alert, Button, Card, ErrorState, Field, Input, LinkButton, ListCard, Loading, Money, MoneyInput, PageHeader, SectionTitle, StickyActions, Textarea } from '../components/ui'
 import { CategorySelect } from './Inventory'
 
 interface ItemRow { key: string; name: string; quantity: string; unit_cost: string; listed_price: string; category_id: string }
@@ -88,13 +88,13 @@ function PurchaseForm({ draft }: { draft?: Awaited<ReturnType<typeof getPurchase
 
   return (
     <form className="max-w-3xl" noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); submit(true) }}>
-      <PageHeader title={draft ? 'Editar rascunho de compra' : 'Registrar compra'} back="/movimentacoes?tipo=compras" />
+      <PageHeader title={draft ? 'Continuar compra' : 'Registrar compra'} back="/movimentacoes?tipo=compras" subtitle="As peças entram no estoque com o valor que você pagou." />
       <div className="flex flex-col gap-4">
         <Card>
-          <h2 className="mb-3 font-semibold">O que você comprou</h2>
-          <ul className="flex flex-col gap-4">
+          <SectionTitle>O que você comprou</SectionTitle>
+          <ul className="flex flex-col gap-3">
             {rows.map((r, idx) => (
-              <li key={r.key} className="flex flex-col gap-3 border-b border-stone-100 pb-4 last:border-0 last:pb-0">
+              <li key={r.key} className="flex flex-col gap-3 rounded-xl bg-stone-50 p-3 [&_input]:bg-white [&_select]:bg-white">
                 <div className="flex items-end gap-2">
                   <div className="flex-1"><Field label={`Item ${idx + 1}`} error={errors[`${r.key}.name`]}>{(id) => <Input id={id} value={r.name} onChange={(e) => update(r.key, { name: e.target.value })} maxLength={160} placeholder="Ex.: Geladeira Brastemp" />}</Field></div>
                   {rows.length > 1 && <Button type="button" variant="ghost" aria-label={`Remover item ${idx + 1}`} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>✕</Button>}
@@ -105,14 +105,13 @@ function PurchaseForm({ draft }: { draft?: Awaited<ReturnType<typeof getPurchase
                   <Field label="Preço de venda" optional error={errors[`${r.key}.listed_price`]}>{(id) => <MoneyInput id={id} value={r.listed_price} onChange={(e) => update(r.key, { listed_price: e.target.value })} />}</Field>
                 </div>
                 <details className="text-sm">
-                  <summary className="cursor-pointer text-stone-500">Mais detalhes</summary>
+                  <summary className="cursor-pointer font-medium text-stone-600">Categoria</summary>
                   <div className="mt-2"><CategorySelect value={r.category_id} onChange={(v) => update(r.key, { category_id: v })} /></div>
                 </details>
               </li>
             ))}
           </ul>
-          <Button type="button" variant="secondary" className="mt-3" onClick={() => setRows((rs) => [...rs, emptyRow()])}>+ Adicionar item</Button>
-          <p className="mt-4 flex justify-between border-t border-stone-200 pt-3 text-lg font-semibold"><span>Total</span><span className="tabular">{formatCents(totalCents)}</span></p>
+          <Button type="button" variant="secondary" className="mt-3 w-full" onClick={() => setRows((rs) => [...rs, emptyRow()])}>+ Adicionar item</Button>
         </Card>
 
         <Card>
@@ -126,11 +125,15 @@ function PurchaseForm({ draft }: { draft?: Awaited<ReturnType<typeof getPurchase
         <Card><PaymentChoice kind="purchase" value={pay} onChange={setPay} totalCents={totalCents} error={errors.payment} /></Card>
 
         {mutation.error && <Alert>{errorMessage(mutation.error)}</Alert>}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="secondary" loading={mutation.isPending && !mutation.variables?.confirm} disabled={mutation.isPending} onClick={() => submit(false)}>Salvar rascunho</Button>
-          <Button type="submit" loading={mutation.isPending && mutation.variables?.confirm} disabled={mutation.isPending}>Confirmar compra</Button>
-        </div>
-        <p className="text-right text-xs text-stone-500">Ao confirmar, as mercadorias entram no estoque.</p>
+        <StickyActions>
+          <div className="rounded-2xl bg-white p-3 shadow-float ring-1 ring-stone-900/5">
+            <p className="mb-2 flex items-baseline justify-between px-1"><span className="text-sm font-medium text-stone-600">Total</span><span className="text-xl font-bold tabular">{formatCents(totalCents)}</span></p>
+            <div className="flex gap-2">
+              <Button type="button" variant="ghost" className="shrink-0" loading={mutation.isPending && !mutation.variables?.confirm} disabled={mutation.isPending} onClick={() => submit(false)}>Terminar depois</Button>
+              <Button type="submit" className="flex-1" loading={mutation.isPending && mutation.variables?.confirm} disabled={mutation.isPending}>Confirmar compra</Button>
+            </div>
+          </div>
+        </StickyActions>
       </div>
     </form>
   )
@@ -155,40 +158,33 @@ export function PurchaseDetailPage() {
     <div className="max-w-3xl">
       <PageHeader title={`Compra de ${formatDate(p.purchase_date)}`} back="/movimentacoes?tipo=compras"
         subtitle={<span className="inline-flex items-center gap-2"><StatusBadge status={p.status} balance={p.balance} />{p.contact_name && <>Fornecedor: {p.contact_name}</>}</span>}
-        actions={canOperate && <>
-          {p.status === 'draft' && <>
-            <LinkButton to={`/compras/${p.id}/editar`} variant="secondary">Editar</LinkButton>
-            <Button variant="ghost" loading={discard.isPending} onClick={() => window.confirm('Descartar este rascunho?') && discard.mutate()}>Descartar</Button>
-            <Button loading={confirm.isPending} onClick={() => confirm.mutate()}>Confirmar compra</Button>
-          </>}
-          {p.status === 'confirmed' && <>
-            <Button variant="ghost" onClick={() => setCancelling(true)}>Cancelar compra</Button>
-            {toCents(p.balance) > 0 && <Button onClick={() => setPaying(true)}>Registrar pagamento</Button>}
-          </>}
+        actions={canOperate && p.status === 'draft' && <>
+          <LinkButton to={`/compras/${p.id}/editar`} variant="secondary">Editar</LinkButton>
+          <Button variant="ghost" loading={discard.isPending} onClick={() => window.confirm('Descartar esta compra não confirmada?') && discard.mutate()}>Descartar</Button>
+          <Button loading={confirm.isPending} onClick={() => confirm.mutate()}>Confirmar compra</Button>
         </>} />
       {(confirm.error || discard.error) && <div className="mb-4"><Alert>{errorMessage(confirm.error ?? discard.error)}</Alert></div>}
       {p.status === 'cancelled' && <div className="mb-4"><Alert tone="warning">Cancelada em {formatDateTime(p.cancelled_at)}{p.cancel_reason && ` — ${p.cancel_reason}`}.</Alert></div>}
 
-      <div className="mb-4 grid grid-cols-3 gap-3">
-        <Card><p className="text-xs text-stone-500">Total</p><p className="text-lg font-semibold"><Money value={p.total} /></p></Card>
-        <Card><p className="text-xs text-stone-500">Pago</p><p className="text-lg font-semibold"><Money value={p.paid} /></p></Card>
-        <Card><p className="text-xs text-stone-500">A pagar</p><p className={`text-lg font-semibold ${toCents(p.balance) > 0 ? 'text-amber-700' : ''}`}><Money value={p.balance} /></p></Card>
-      </div>
+      <OperationSummary kind="purchase" total={p.total} paid={p.paid} balance={p.balance}
+        extra={canOperate && p.status === 'confirmed' && toCents(p.balance) > 0 && <Button className="mt-4 w-full" onClick={() => setPaying(true)}>Registrar pagamento</Button>} />
 
-      <Card className="mb-4">
-        <h2 className="mb-2 font-semibold">Itens</h2>
-        <ul className="divide-y divide-stone-100">
-          {items.map((i) => (
-            <li key={i.id} className="flex justify-between gap-3 py-2 text-sm">
-              <span>{i.quantity} × {i.name} <span className="text-stone-500">(<Money value={i.unit_cost} /> cada)</span></span>
-              <Money value={i.total} className="font-medium" />
-            </li>
-          ))}
-        </ul>
-        {p.notes && <p className="mt-3 text-sm whitespace-pre-line text-stone-600">{p.notes}</p>}
-      </Card>
+      <SectionTitle>Itens</SectionTitle>
+      <ListCard className="mb-4">
+        {items.map((i) => (
+          <li key={i.id} className="flex justify-between gap-3 px-4 py-3 text-sm">
+            <span className="min-w-0"><span className="font-medium">{i.quantity} × {i.name}</span><span className="block text-[13px] text-stone-600"><Money value={i.unit_cost} /> cada</span></span>
+            <Money value={i.total} className="font-semibold" />
+          </li>
+        ))}
+      </ListCard>
+      {p.notes && <Card className="mb-4"><p className="text-sm whitespace-pre-line text-stone-700">{p.notes}</p></Card>}
 
-      {p.status !== 'draft' && <Card><h2 className="mb-2 font-semibold">Pagamentos</h2><PaymentsList payments={payments} canOperate={canOperate} /></Card>}
+      {p.status !== 'draft' && <Card className="mb-4"><SectionTitle>Pagamentos</SectionTitle><PaymentsList payments={payments} canOperate={canOperate} /></Card>}
+
+      {canOperate && p.status === 'confirmed' && (
+        <Button variant="danger-soft" className="mt-2 w-full" onClick={() => setCancelling(true)}>Cancelar compra</Button>
+      )}
 
       {paying && <PaymentModal open onClose={() => setPaying(false)} purchaseId={p.id} balance={p.balance} />}
       {cancelling && <CancelModal open onClose={() => setCancelling(false)} kind="purchase" paid={p.paid}

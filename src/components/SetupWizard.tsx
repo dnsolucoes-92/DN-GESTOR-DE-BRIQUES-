@@ -73,7 +73,7 @@ export function SetupWizard({ onCreated, onCancel }: { onCreated: (id: string) =
                 className={`cursor-pointer rounded-lg border px-3 py-2 text-left transition-colors has-focus-visible:ring-2 has-focus-visible:ring-brand-600/40 ${segment === s.id ? 'border-brand-600 bg-brand-50' : 'border-stone-200 hover:border-stone-300'}`}>
                 <input type="radio" name="segment" value={s.id} checked={segment === s.id} onChange={() => chooseSegment(s.id)} className="sr-only" />
                 <span className="block text-sm font-medium">{s.label}</span>
-                <span className="block text-xs text-stone-500">{s.example}</span>
+                <span className="block text-[13px] text-stone-600">{s.example}</span>
               </label>
             ))}
           </div>
@@ -110,7 +110,7 @@ export function SetupWizard({ onCreated, onCancel }: { onCreated: (id: string) =
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm font-medium text-stone-700">Quer controlar mais alguma coisa?</legend>
-        <p className="-mt-1 mb-1 text-xs text-stone-500">Compras, vendas, estoque e o que falta receber/pagar já vêm prontos.</p>
+        <p className="-mt-1 mb-1 text-[13px] text-stone-600">Compras, vendas, estoque e o que falta receber/pagar já vêm prontos.</p>
         <Toggle checked={moduleContacts} onChange={setModuleContacts} label="Contatos" hint="Agenda de clientes e fornecedores com histórico." />
         <Toggle checked={moduleExpenses} onChange={setModuleExpenses} label="Despesas" hint="Gastos do negócio (frete, aluguel, anúncios) no resultado." />
       </fieldset>
@@ -142,7 +142,7 @@ export function Toggle({ checked, onChange, label, hint, disabled }: {
       <input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span>
         <span className="block text-sm font-medium">{label}</span>
-        {hint && <span className="block text-xs text-stone-500">{hint}</span>}
+        {hint && <span className="block text-[13px] text-stone-600">{hint}</span>}
       </span>
     </label>
   )

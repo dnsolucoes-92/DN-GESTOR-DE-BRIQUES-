@@ -11,7 +11,10 @@ import { MOVEMENT_LABELS, type CostAddition, type InventoryItem } from '../lib/t
 import { newClientRef, useInvalidateAll } from '../components/ops'
 import { VoiceItemEntry } from '../components/VoiceItemEntry'
 import { parsedNotes, type ParsedItem } from '../lib/voice-parse'
-import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Input, LimitNotice, LinkButton, Loading, Modal, Money, MoneyInput, PageHeader, Select, Textarea } from '../components/ui'
+import { useAuth } from '../lib/auth'
+import { personLabel, plural } from '../lib/text'
+import { ICONS, Icon } from '../components/icons'
+import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Input, LimitNotice, LinkButton, Loading, Modal, Money, MoneyInput, PageHeader, SectionTitle, Select, SignedMoney, Stat, Tabs, Textarea } from '../components/ui'
 
 /** Converte um campo de preço opcional; undefined = inválido. */
 function optionalMoney(input: string): string | null | undefined {
@@ -93,32 +96,27 @@ export function InventoryListPage() {
   return (
     <div>
       <PageHeader title="Estoque"
-        subtitle={q.data && filter !== 'vendidas' && <>{totals.units} unidade(s) · custo {formatCents(totals.cost)}{totals.potential > 0 && <> · pode virar {formatCents(totals.potential)}</>}</>}
-        actions={canOperate && <LinkButton to="/estoque/novo">Cadastrar peça</LinkButton>} />
-      <div role="tablist" aria-label="Filtro do estoque" className="mb-3 flex gap-1 rounded-lg bg-stone-200/60 p-1">
-        {FILTERS.map((f) => (
-          <button key={f.key} role="tab" aria-selected={filter === f.key} title={f.key === 'paradas' ? `Há mais de ${STALE_DAYS} dias no estoque` : undefined}
-            onClick={() => setParams(f.key === 'disponiveis' ? {} : { filtro: f.key }, { replace: true })}
-            className={`flex-1 rounded-md px-2 py-1.5 text-sm font-medium ${filter === f.key ? 'bg-white shadow-xs' : 'text-stone-600'}`}>
-            {f.label}{q.data && <span className="ml-1 text-xs text-stone-500 tabular">{counts[f.key]}</span>}
-          </button>
-        ))}
-      </div>
-      <div className="mb-4">
-        <Input type="search" aria-label="Buscar" placeholder="Buscar por nome ou categoria" className="max-w-xs" value={search} onChange={(e) => setSearch(e.target.value)} />
+        subtitle={q.data && filter !== 'vendidas' && <>{plural(totals.units, 'unidade', 'unidades')} · custo {formatCents(totals.cost)}{totals.potential > 0 && <> · pode virar <b className="font-semibold text-brand-700">{formatCents(totals.potential)}</b></>}</>}
+        actions={canOperate && <LinkButton to="/estoque/novo"><Icon d={ICONS.plus} className="size-4" />Cadastrar peça</LinkButton>} />
+      <Tabs label="Filtro do estoque" value={filter}
+        tabs={FILTERS.map((f) => ({ ...f, count: q.data ? counts[f.key] : undefined, title: f.key === 'paradas' ? `Há mais de ${STALE_DAYS} dias no estoque` : undefined }))}
+        onChange={(k) => setParams(k === 'disponiveis' ? {} : { filtro: k }, { replace: true })} />
+      <div className="relative mb-4">
+        <Icon d={ICONS.search} className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-stone-400" />
+        <Input raised type="search" aria-label="Buscar" placeholder="Buscar por nome ou categoria" className="pl-10" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
       {q.isLoading && <Loading />}
       {q.error && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
       {q.data && items.length === 0 && (
         q.data.length === 0
-          ? <EmptyState title="Seu estoque está vazio" description="Cadastre as peças que você tem — dá para falar em vez de digitar."
+          ? <EmptyState icon={ICONS.box} title="Seu estoque está vazio" description="Cadastre as peças que você tem — dá para falar em vez de digitar."
               action={canOperate && <div className="flex justify-center gap-2"><LinkButton to="/compras/nova" variant="secondary">Registrar compra</LinkButton><LinkButton to="/estoque/novo">Cadastrar peça</LinkButton></div>} />
           : search.trim()
-            ? <EmptyState title="Nada encontrado" description="Tente outro nome ou categoria." />
+            ? <EmptyState icon={ICONS.search} title="Nada encontrado" description="Tente outro nome ou categoria." />
             : <EmptyState title={filter === 'paradas' ? `Nenhuma peça parada há mais de ${STALE_DAYS} dias` : filter === 'vendidas' ? 'Nenhuma peça vendida ainda' : 'Nenhuma peça disponível'} />
       )}
       {items.length > 0 && (
-        <ul className="grid gap-2">
+        <ul className="grid gap-3 md:grid-cols-2">
           {items.map((i) => <InventoryRow key={i.id} item={i} today={now} canSell={canOperate} />)}
         </ul>
       )}
@@ -134,25 +132,27 @@ function InventoryRow({ item: i, today: now, canSell }: { item: InventoryItem; t
   const days = daysInStock(i.acquired_on, now)
   const stale = isStale(i, now)
   return (
-    <li className="flex min-w-0 items-stretch rounded-xl border border-stone-200 bg-white hover:border-stone-300">
-      <Link to={`/estoque/${i.id}`} className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3">
-        <div className="min-w-0">
-          <p className="line-clamp-2 font-medium break-words">{i.name}</p>
-          <p className="text-xs text-stone-500">
-            {i.category_name && <>{i.category_name} · </>}
-            Custo {i.unit_total_cost == null ? 'não informado' : <Money value={i.unit_total_cost} />}
-            {available && <> · <span className={stale ? 'font-medium text-amber-700' : ''}>{days === 0 ? 'entrou hoje' : `${days} dia${days === 1 ? '' : 's'} parada`}</span></>}
-          </p>
+    <li className="flex min-w-0 flex-col rounded-2xl bg-white shadow-card transition hover:shadow-float">
+      <Link to={`/estoque/${i.id}`} className="block flex-1 px-4 pt-4 pb-3">
+        <div className="flex items-start justify-between gap-3">
+          <p className="line-clamp-2 font-semibold break-words text-stone-950">{i.name}</p>
+          {available ? <Badge>{i.quantity_on_hand} un.</Badge> : <Badge>Sem saldo</Badge>}
         </div>
-        <div className="shrink-0 text-right">
-          <p className="text-sm font-semibold tabular">{available ? `${i.quantity_on_hand} un.` : <Badge>Sem saldo</Badge>}</p>
-          {price && <p className="text-xs text-stone-500">Venda <Money value={price} /></p>}
-          {profit != null && <p className={`text-xs font-medium tabular ${profit >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>Lucro {formatCents(profit)}</p>}
-        </div>
+        <p className="mt-1 text-[13px] text-stone-600">
+          {i.category_name && <>{i.category_name} · </>}
+          Custo {i.unit_total_cost == null ? 'não informado' : <Money value={i.unit_total_cost} />}
+          {available && <> · <span className={stale ? 'font-semibold text-amber-700' : ''}>{days === 0 ? 'entrou hoje' : `${plural(days, 'dia', 'dias')} no estoque`}</span></>}
+        </p>
       </Link>
-      {canSell && available && !i.archived_at && (
-        <div className="flex items-center border-l border-stone-100 pr-3 pl-2">
-          <LinkButton to={`/vendas/nova?item=${i.id}`} variant="secondary" className="px-3">Vender</LinkButton>
+      {(price || (canSell && available && !i.archived_at)) && (
+        <div className="flex items-center justify-between gap-3 border-t border-stone-100 px-4 py-2.5">
+          <p className="min-w-0 text-sm">
+            {price ? <><span className="text-stone-600">Venda </span><Money value={price} className="font-semibold" /></> : <span className="text-stone-600">Sem preço de venda</span>}
+            {profit != null && <span className="ml-2 text-[13px] font-semibold">lucro <SignedMoney cents={profit} /></span>}
+          </p>
+          {canSell && available && !i.archived_at && (
+            <LinkButton to={`/vendas/nova?item=${i.id}`} className="min-h-9 shrink-0 rounded-full px-4">Vender</LinkButton>
+          )}
         </div>
       )}
     </li>
@@ -176,6 +176,7 @@ export function InventoryNewPage() {
   const [costs, setCosts] = useState<CostRow[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [voice, setVoice] = useState<ParsedItem | null>(null)
+  const [more, setMore] = useState(false)
   const set = (k: keyof NewItemForm) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
 
   /** Preenche só o que a frase trouxe; o resto do formulário fica como está. */
@@ -196,6 +197,7 @@ export function InventoryNewPage() {
     }
     setErrors({})
     setVoice(p)
+    if (parsedNotes(p, formatCents)) setMore(true)
   }
 
   const mutation = useMutation({
@@ -240,7 +242,7 @@ export function InventoryNewPage() {
   return (
     <div className="max-w-xl">
       <PageHeader title="Adicionar mercadoria" back="/estoque"
-        subtitle="Cadastre o que você tem para vender. Se comprou de alguém e ainda vai pagar, prefira registrar uma compra (assim o valor a pagar fica controlado)." />
+        subtitle={<>Para peças que você já tem. Comprou agora e ainda vai pagar? <Link to="/compras/nova" className="font-semibold text-brand-700 underline underline-offset-2">Use “Comprei”</Link>.</>} />
       <VoiceItemEntry onParsed={applyVoice} />
       <Card>
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
@@ -254,26 +256,32 @@ export function InventoryNewPage() {
           )}
           <Field label="Nome" error={errors.name}>{(id) => <Input id={id} value={form.name} onChange={(e) => set('name')(e.target.value)} maxLength={160} placeholder="Ex.: Bicicleta Caloi aro 26" />}</Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Quantidade" error={errors.quantity}>{(id) => <Input id={id} type="number" min={1} step={1} inputMode="numeric" value={form.quantity} onChange={(e) => set('quantity')(e.target.value)} />}</Field>
-            <Field label="Custo por unidade" optional error={errors.unit_cost} hint="Quanto você pagou, se souber.">{(id) => <MoneyInput id={id} value={form.unit_cost} onChange={(e) => set('unit_cost')(e.target.value)} />}</Field>
+            <Field label="Custo por unidade" optional error={errors.unit_cost} hint="Quanto você pagou.">{(id) => <MoneyInput id={id} value={form.unit_cost} onChange={(e) => set('unit_cost')(e.target.value)} />}</Field>
+            <Field label="Preço de venda" optional error={errors.listed_price} hint="Por quanto quer vender.">{(id) => <MoneyInput id={id} value={form.listed_price} onChange={(e) => set('listed_price')(e.target.value)} />}</Field>
           </div>
+          <Field label="Quantidade" error={errors.quantity}>{(id) => <Input id={id} type="number" min={1} step={1} inputMode="numeric" value={form.quantity} onChange={(e) => set('quantity')(e.target.value)} className="w-28" />}</Field>
           <CostRowsEditor rows={costs} onChange={setCosts} error={errors.costs} />
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Preço de venda" optional error={errors.listed_price}>{(id) => <MoneyInput id={id} value={form.listed_price} onChange={(e) => set('listed_price')(e.target.value)} />}</Field>
-            <Field label="Data de entrada">{(id) => <Input id={id} type="date" value={form.acquired_on} onChange={(e) => set('acquired_on')(e.target.value)} />}</Field>
-          </div>
           {unitTotalCents != null && (
-            <p className="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700" aria-live="polite">
+            <p className="rounded-xl bg-brand-50 px-3.5 py-2.5 text-sm text-brand-950" aria-live="polite">
               Custo total por unidade: <strong className="tabular">{formatCents(unitTotalCents)}</strong>
-              {priceCents != null && acquisitionCents != null && <> · Lucro previsto: <strong className={`tabular ${priceCents - unitTotalCents >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{formatCents(priceCents - unitTotalCents)}</strong></>}
+              {priceCents != null && acquisitionCents != null && <> · Lucro previsto: <strong className={`tabular ${priceCents - unitTotalCents >= 0 ? 'text-brand-700' : 'text-red-600'}`}>{formatCents(priceCents - unitTotalCents)}</strong></>}
             </p>
           )}
-          <CategorySelect value={form.category_id} onChange={set('category_id')} />
-          <Field label="Descrição" optional>{(id) => <Textarea id={id} value={form.description} onChange={(e) => set('description')(e.target.value)} maxLength={4000} />}</Field>
-          <Field label="Observações" optional hint="Só para você: preço mínimo, gastos previstos, de quem comprou…">{(id) => <Textarea id={id} rows={2} value={form.notes} onChange={(e) => set('notes')(e.target.value)} maxLength={2000} />}</Field>
+          <details open={more} onToggle={(e) => setMore(e.currentTarget.open)} className="group rounded-xl bg-stone-50">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-3.5 py-3 text-sm font-semibold text-stone-700 marker:hidden">
+              Mais detalhes <span className="font-normal text-stone-500">data, categoria, anúncio, anotações</span>
+              <Icon d={ICONS.chevron} className="size-4 text-stone-400 transition-transform group-open:rotate-90" />
+            </summary>
+            <div className="flex flex-col gap-4 px-3.5 pb-4 [&_input]:bg-white [&_select]:bg-white [&_textarea]:bg-white">
+              <Field label="Data de entrada">{(id) => <Input id={id} type="date" value={form.acquired_on} onChange={(e) => set('acquired_on')(e.target.value)} />}</Field>
+              <CategorySelect value={form.category_id} onChange={set('category_id')} />
+              <Field label="Texto do anúncio" optional hint="Descrição para quem vai comprar.">{(id) => <Textarea id={id} value={form.description} onChange={(e) => set('description')(e.target.value)} maxLength={4000} />}</Field>
+              <Field label="Observações" optional hint="Só para você: preço mínimo, gastos previstos, de quem comprou…">{(id) => <Textarea id={id} rows={2} value={form.notes} onChange={(e) => set('notes')(e.target.value)} maxLength={2000} />}</Field>
+            </div>
+          </details>
           {mutation.error && <Alert>{errorMessage(mutation.error)}</Alert>}
-          <div className="flex justify-end gap-2">
-            <LinkButton to="/estoque" variant="ghost">Cancelar</LinkButton>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+            <LinkButton to="/estoque" variant="secondary">Cancelar</LinkButton>
             <Button type="submit" loading={mutation.isPending}>Salvar</Button>
           </div>
         </form>
@@ -286,8 +294,8 @@ function CostRowsEditor({ rows, onChange, error }: { rows: CostRow[]; onChange: 
   const update = (key: string, patch: Partial<CostRow>) => onChange(rows.map((r) => r.key === key ? { ...r, ...patch } : r))
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="text-sm font-medium text-stone-700">Gastos para deixar vendável <span className="font-normal text-stone-400">(opcional)</span></legend>
-      <p className="text-xs text-stone-500">Conserto, peças, limpeza… Entram no custo da mercadoria, não nas despesas.</p>
+      <legend className="text-sm font-medium text-stone-800">Gastos para deixar vendável <span className="font-normal text-stone-500">(opcional)</span></legend>
+      <p className="text-[13px] text-stone-600">Conserto, peças, limpeza… Entram no custo da peça, não nas despesas.</p>
       {rows.map((r, idx) => (
         <div key={r.key} className="flex gap-2">
           <Input aria-label={`Descrição do gasto ${idx + 1}`} value={r.description} onChange={(e) => update(r.key, { description: e.target.value })} maxLength={200} placeholder="Ex.: pneus novos" />
@@ -295,7 +303,7 @@ function CostRowsEditor({ rows, onChange, error }: { rows: CostRow[]; onChange: 
           <Button type="button" variant="ghost" aria-label={`Remover gasto ${idx + 1}`} onClick={() => onChange(rows.filter((x) => x.key !== r.key))}>✕</Button>
         </div>
       ))}
-      {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
+      {error && <p className="text-[13px] font-medium text-red-700" role="alert">{error}</p>}
       {rows.length < 20 && <Button type="button" variant="secondary" className="self-start" onClick={() => onChange([...rows, emptyCostRow()])}>+ Adicionar gasto</Button>}
     </fieldset>
   )
@@ -304,10 +312,11 @@ function CostRowsEditor({ rows, onChange, error }: { rows: CostRow[]; onChange: 
 export function InventoryDetailPage() {
   const { id = '' } = useParams()
   const { business, canOperate } = useBusiness()
+  const { session } = useAuth()
   const item = useQuery({ queryKey: ['inventory-item', id], queryFn: () => getInventoryItem(id) })
   const moves = useQuery({ queryKey: ['movements', id], queryFn: () => listMovements(id) })
   const members = useQuery({ queryKey: ['members', business.id], queryFn: () => listMembers(business.id) })
-  const who = (userId: string) => members.data?.find((m) => m.user_id === userId)?.email ?? 'ex-membro'
+  const who = (userId: string) => personLabel(members.data?.find((m) => m.user_id === userId)?.email, userId === session?.user.id)
   const [editing, setEditing] = useState(false)
   const [adjusting, setAdjusting] = useState(false)
   const [addingCost, setAddingCost] = useState(false)
@@ -320,44 +329,34 @@ export function InventoryDetailPage() {
   return (
     <div className="max-w-3xl">
       <PageHeader title={i.name} back="/estoque"
-        subtitle={<>{i.category_name && <>{i.category_name} · </>}{i.origin === 'purchase' ? <>Entrada por <Link className="underline" to={`/compras/${i.purchase_id}`}>compra</Link>{i.supplier_name && ` de ${i.supplier_name}`}</> : 'Entrada avulsa'} em {formatDate(i.acquired_on)}</>}
-        actions={canOperate && !i.archived_at && <>
-          <Button variant="secondary" onClick={() => setEditing(true)}>Editar</Button>
-          {i.quantity_on_hand > 0 && <Button variant="secondary" onClick={() => setAddingCost(true)}>Acrescentar custo</Button>}
-          <Button variant="secondary" onClick={() => setAdjusting(true)}>Ajustar estoque</Button>
-          {i.quantity_on_hand > 0 && <LinkButton to={`/vendas/nova?item=${i.id}`}>Vender</LinkButton>}
-        </>} />
+        subtitle={<>{i.category_name && <>{i.category_name} · </>}{i.origin === 'purchase' ? <>Entrada por <Link className="underline" to={`/compras/${i.purchase_id}`}>compra</Link>{i.supplier_name && ` de ${i.supplier_name}`}</> : 'Entrada avulsa'} em {formatDate(i.acquired_on)}</>} />
       {i.archived_at && <div className="mb-4"><Alert tone="warning">Mercadoria arquivada em {formatDateTime(i.archived_at)}.</Alert></div>}
 
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Card><p className="text-xs text-stone-500">Em estoque</p><p className="text-lg font-semibold tabular">{i.quantity_on_hand} de {i.quantity_initial} un.</p></Card>
-        <Card>
-          <p className="text-xs text-stone-500">Custo total por unidade</p>
-          <p className="text-lg font-semibold">{i.unit_total_cost == null ? <span className="text-amber-700">Não informado</span> : <Money value={i.unit_total_cost} />}</p>
-          {toCents(i.extra_unit_cost) > 0 && (
-            <p className="text-xs text-stone-500">
-              {i.unit_cost == null ? 'Aquisição não informada' : <>Aquisição <Money value={i.unit_cost} /></>} + preparação <Money value={centsToDecimal(toCents(i.unit_total_cost) - toCents(i.unit_cost))} />
-            </p>
-          )}
-        </Card>
-        <Card>
-          <p className="text-xs text-stone-500">Preço de venda</p>
-          <p className="text-lg font-semibold"><Money value={salePrice(i)} /></p>
-          {i.listed_price == null && i.suggested_price != null && <p className="text-xs text-stone-500">sugerido</p>}
-        </Card>
-        <Card>
-          <p className="text-xs text-stone-500">Lucro previsto por unidade</p>
-          {profit == null
-            ? <p className="text-sm text-stone-500">{salePrice(i) == null ? 'Defina o preço de venda' : 'Informe o custo de aquisição'}</p>
-            : <p className={`text-lg font-semibold tabular ${profit >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{formatCents(profit)}</p>}
-        </Card>
+        <Stat label="Em estoque" value={`${i.quantity_on_hand} de ${i.quantity_initial} un.`} />
+        <Stat label="Custo total por unidade" value={i.unit_total_cost == null ? <span className="text-amber-700">Não informado</span> : <Money value={i.unit_total_cost} />}
+          hint={toCents(i.extra_unit_cost) > 0 && <>{i.unit_cost == null ? 'Aquisição não informada' : <>Aquisição <Money value={i.unit_cost} /></>} + preparação <Money value={centsToDecimal(toCents(i.unit_total_cost) - toCents(i.unit_cost))} /></>} />
+        <Stat label="Preço de venda" value={<Money value={salePrice(i)} />} hint={i.listed_price == null && i.suggested_price != null ? 'sugerido' : undefined} />
+        <Stat label="Lucro previsto por unidade"
+          value={profit == null ? <span className="text-sm font-medium text-stone-600">{salePrice(i) == null ? 'Defina o preço de venda' : 'Informe o custo de aquisição'}</span> : <SignedMoney cents={profit} />} />
       </div>
-      {(i.description || i.notes) && <Card className="mb-4"><p className="text-sm whitespace-pre-line text-stone-700">{i.description}</p>{i.notes && <p className="mt-2 text-sm text-stone-500">{i.notes}</p>}</Card>}
 
-      <CostAdditionsCard item={i} canOperate={canOperate} who={who} onAdd={() => setAddingCost(true)} />
+      {canOperate && !i.archived_at && (
+        <div className="mb-5 flex flex-col gap-3">
+          {i.quantity_on_hand > 0 && <LinkButton to={`/vendas/nova?item=${i.id}`} className="w-full text-base">Vender</LinkButton>}
+          <div className="grid grid-cols-3 gap-2">
+            <ActionTile icon={ICONS.pencil} label="Editar" onClick={() => setEditing(true)} />
+            {i.quantity_on_hand > 0 && <ActionTile icon={ICONS.wrench} label="Acrescentar custo" onClick={() => setAddingCost(true)} />}
+            <ActionTile icon={ICONS.layers} label="Corrigir quantidade" onClick={() => setAdjusting(true)} />
+          </div>
+        </div>
+      )}
+      {(i.description || i.notes) && <Card className="mb-4"><p className="text-sm whitespace-pre-line text-stone-800">{i.description}</p>{i.notes && <p className="mt-2 text-sm text-stone-600">{i.notes}</p>}</Card>}
+
+      <CostAdditionsCard item={i} canOperate={canOperate} who={who} />
 
       <Card>
-        <h2 className="mb-2 font-semibold">Movimentações</h2>
+        <SectionTitle>Histórico</SectionTitle>
         {moves.isLoading && <Loading />}
         {moves.error && <ErrorState error={moves.error} />}
         <ul className="divide-y divide-stone-100">
@@ -365,9 +364,9 @@ export function InventoryDetailPage() {
             <li key={m.id} className="flex items-center justify-between gap-3 py-2 text-sm">
               <div>
                 <p>{MOVEMENT_LABELS[m.movement_type] ?? m.movement_type}</p>
-                <p className="text-xs text-stone-500">{formatDateTime(m.created_at)} · {who(m.created_by)}{m.reason && ` · ${m.reason}`}</p>
+                <p className="text-[13px] text-stone-600">{formatDateTime(m.created_at)} · {who(m.created_by)}{m.reason && ` · ${m.reason}`}</p>
               </div>
-              <span className={`font-semibold tabular ${m.quantity > 0 ? 'text-emerald-700' : 'text-red-700'}`}>{m.quantity > 0 ? '+' : ''}{m.quantity}</span>
+              <span className={`font-semibold tabular ${m.quantity > 0 ? 'text-brand-700' : 'text-red-600'}`}>{m.quantity > 0 ? '+' : ''}{m.quantity}</span>
             </li>
           ))}
         </ul>
@@ -380,24 +379,22 @@ export function InventoryDetailPage() {
   )
 }
 
-function CostAdditionsCard({ item, canOperate, who, onAdd }: { item: InventoryItem; canOperate: boolean; who: (id: string) => string; onAdd: () => void }) {
+function CostAdditionsCard({ item, canOperate, who }: { item: InventoryItem; canOperate: boolean; who: (id: string) => string }) {
   const q = useQuery({ queryKey: ['cost-additions', item.id], queryFn: () => listCostAdditions(item.id) })
   const [reversing, setReversing] = useState<CostAddition | null>(null)
   const active = q.data?.filter((a) => !a.reversed_at) ?? []
-  const canAdd = canOperate && !item.archived_at && item.quantity_on_hand > 0
 
   return (
     <Card className="mb-4">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="font-semibold">Gastos para deixar vendável</h2>
-        {active.length > 0 && <span className="text-sm text-stone-600">Total <Money value={item.cost_additions_total} /></span>}
+        <h2 className="text-base font-semibold">Gastos para deixar vendável</h2>
+        {active.length > 0 && <span className="text-sm text-stone-700">Total <Money value={item.cost_additions_total} className="font-semibold" /></span>}
       </div>
       {q.isLoading && <Loading />}
       {q.error && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
       {q.data && q.data.length === 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-stone-500">Conserto, peças, limpeza… o que você gastar na peça entra no custo dela.</p>
-          {canAdd && <Button variant="secondary" onClick={onAdd}>Acrescentar custo</Button>}
+          <p className="text-sm text-stone-600">Conserto, peças, limpeza… o que você gastar na peça entra no custo dela.</p>
         </div>
       )}
       {q.data && q.data.length > 0 && (
@@ -406,14 +403,14 @@ function CostAdditionsCard({ item, canOperate, who, onAdd }: { item: InventoryIt
             <li key={a.id} className="flex items-center justify-between gap-3 py-2 text-sm">
               <div className="min-w-0">
                 <p className={a.reversed_at ? 'text-stone-400 line-through' : ''}>{a.description}</p>
-                <p className="text-xs text-stone-500">
+                <p className="text-[13px] text-stone-600">
                   {formatDate(a.occurred_on)} · {who(a.created_by)}{a.units_at_addition > 1 && ` · dividido por ${a.units_at_addition} un.`}
-                  {a.reversed_at && <> · estornado em {formatDateTime(a.reversed_at)}{a.reversal_reason && ` (${a.reversal_reason})`}</>}
+                  {a.reversed_at && <> · desfeito em {formatDateTime(a.reversed_at)}{a.reversal_reason && ` (${a.reversal_reason})`}</>}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <Money value={a.amount} className={a.reversed_at ? 'text-stone-400 line-through' : 'font-semibold'} />
-                {canOperate && !a.reversed_at && <Button variant="ghost" className="text-xs" onClick={() => setReversing(a)}>Estornar</Button>}
+                {canOperate && !a.reversed_at && <Button variant="ghost" className="min-h-9 px-2 text-xs text-stone-600" onClick={() => setReversing(a)}>Desfazer</Button>}
               </div>
             </li>
           ))}
@@ -460,13 +457,13 @@ function AddCostModal({ item, onClose }: { item: InventoryItem; onClose: () => v
         </div>
         <Field label="Descrição">{(id) => <Input id={id} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} placeholder="Ex.: troca de pneus" />}</Field>
         {newUnitCents != null && (
-          <p className="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700" aria-live="polite">
+          <p className="rounded-xl bg-brand-50 px-3.5 py-2.5 text-sm text-brand-950" aria-live="polite">
             Novo custo por unidade: <strong className="tabular">{formatCents(newUnitCents)}</strong>
-            {priceCents != null && item.unit_cost != null && <> · Lucro previsto: <strong className={`tabular ${priceCents - newUnitCents >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{formatCents(priceCents - newUnitCents)}</strong></>}
+            {priceCents != null && item.unit_cost != null && <> · Lucro previsto: <strong className={`tabular ${priceCents - newUnitCents >= 0 ? 'text-brand-700' : 'text-red-600'}`}>{formatCents(priceCents - newUnitCents)}</strong></>}
           </p>
         )}
         {(error || mutation.error) && <Alert>{error ?? errorMessage(mutation.error)}</Alert>}
-        <div className="flex justify-end gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
           <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
           <Button type="submit" loading={mutation.isPending}>Acrescentar</Button>
         </div>
@@ -483,14 +480,14 @@ function ReverseCostModal({ addition, onClose }: { addition: CostAddition; onClo
     onSuccess: () => { invalidate(); onClose() },
   })
   return (
-    <Modal open onClose={onClose} title="Estornar gasto">
+    <Modal open onClose={onClose} title="Desfazer gasto">
       <div className="flex flex-col gap-4">
         <p className="text-sm text-stone-600">O gasto <strong>{addition.description}</strong> (<Money value={addition.amount} />) sai do custo da mercadoria. O registro continua no histórico.</p>
         <Field label="Motivo" optional>{(id) => <Input id={id} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Ex.: lançado em duplicidade" />}</Field>
         {mutation.error && <Alert>{errorMessage(mutation.error)}</Alert>}
-        <div className="flex justify-end gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
           <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
-          <Button type="button" variant="danger" loading={mutation.isPending} onClick={() => mutation.mutate()}>Estornar</Button>
+          <Button type="button" variant="danger" loading={mutation.isPending} onClick={() => mutation.mutate()}>Desfazer gasto</Button>
         </div>
       </div>
     </Modal>
@@ -544,7 +541,7 @@ function EditItemModal({ item, onClose }: { item: InventoryItem; onClose: () => 
         <CategorySelect value={form.category_id} onChange={set('category_id')} />
         <Field label="Descrição" optional>{(id) => <Textarea id={id} value={form.description} onChange={(e) => set('description')(e.target.value)} maxLength={4000} />}</Field>
         {(error || mutation.error) && <Alert>{error ?? errorMessage(mutation.error)}</Alert>}
-        <div className="flex justify-end gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
           <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
           <Button type="submit" loading={mutation.isPending}>Salvar</Button>
         </div>
@@ -579,13 +576,13 @@ function AdjustModal({ item, onClose }: { item: InventoryItem; onClose: () => vo
   }
 
   return (
-    <Modal open onClose={onClose} title="Ajustar estoque">
+    <Modal open onClose={onClose} title="Corrigir quantidade">
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         <p className="text-sm text-stone-600">Saldo atual: <strong>{item.quantity_on_hand} un.</strong> O ajuste fica registrado no histórico com o motivo.</p>
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo de ajuste">
           {(['out', 'in'] as const).map((d) => (
             <button key={d} type="button" role="radio" aria-checked={direction === d} onClick={() => setDirection(d)}
-              className={`rounded-lg border px-3 py-2 text-sm font-medium ${direction === d ? 'border-brand-700 bg-brand-50 text-brand-800' : 'border-stone-300 text-stone-600'}`}>
+              className={`min-h-11 rounded-xl px-3 py-2 text-sm font-semibold transition ${direction === d ? 'bg-brand-50 text-brand-900 ring-2 ring-brand-600' : 'bg-white text-stone-800 ring-1 ring-stone-200'}`}>
               {d === 'out' ? 'Retirar (perda, defeito…)' : 'Acrescentar'}
             </button>
           ))}
@@ -604,5 +601,15 @@ function AdjustModal({ item, onClose }: { item: InventoryItem; onClose: () => vo
         </div>
       </form>
     </Modal>
+  )
+}
+
+/** Botão quadrado com ícone, para ações secundárias da peça. */
+function ActionTile({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl bg-white px-2 py-3 text-center text-[13px] leading-tight font-semibold text-stone-800 shadow-card transition hover:bg-stone-50 active:scale-[0.98]">
+      <Icon d={icon} className="size-5 text-brand-700" />{label}
+    </button>
   )
 }

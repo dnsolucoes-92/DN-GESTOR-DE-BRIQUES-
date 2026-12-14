@@ -37,7 +37,7 @@ export function SettingsPage() {
           {canAdmin && <Button type="submit" variant="secondary" loading={rename.isPending} disabled={!name.trim() || name.trim() === business.name}>Salvar</Button>}
         </form>
         {rename.error && <div className="mt-2"><Alert>{errorMessage(rename.error)}</Alert></div>}
-        {rename.isSuccess && <p className="mt-2 text-sm text-emerald-700">Nome atualizado.</p>}
+        {rename.isSuccess && <p className="mt-2 text-sm text-brand-700">Nome atualizado.</p>}
       </Card>
       <SubscriptionCard />
       <Modules />
@@ -51,7 +51,7 @@ export function SettingsPage() {
       <Modal open={creating} title="Novo negócio" onClose={() => setCreating(false)}>
         {creating && <SetupWizard onCancel={() => setCreating(false)} onCreated={async (id) => { await invalidate(); select(id); setCreating(false) }} />}
       </Modal>
-      <p className="text-center text-xs text-stone-500">
+      <p className="text-center text-[13px] text-stone-600">
         <Link to="/termos" className="hover:underline">Termos de Uso</Link> · <Link to="/privacidade" className="hover:underline">Política de Privacidade</Link>
       </p>
     </div>
@@ -88,7 +88,7 @@ function SubscriptionCard() {
     grace: `Pagamento pendente · modo somente consulta em ${billing.daysLeft} ${billing.daysLeft === 1 ? 'dia' : 'dias'}`,
     locked: 'Inativa · modo somente consulta',
   }[billing.phase]
-  const tone = billing.phase === 'locked' ? 'text-red-700' : billing.phase === 'grace' ? 'text-amber-700' : 'text-emerald-700'
+  const tone = billing.phase === 'locked' ? 'text-red-700' : billing.phase === 'grace' ? 'text-amber-700' : 'text-brand-700'
 
   return (
     <Card>
@@ -112,7 +112,7 @@ function SubscriptionCard() {
             )}
           </div>
         ) : (
-          <p className="mt-2 text-xs text-stone-500">Somente o proprietário ou um administrador pode gerenciar a assinatura.</p>
+          <p className="mt-2 text-[13px] text-stone-600">Somente o proprietário ou um administrador pode gerenciar a assinatura.</p>
         )}
 
         {result && (
@@ -145,7 +145,7 @@ function SubscriptionCard() {
             {(id) => <Input id={id} maxLength={120} value={holder} onChange={(e) => setHolder(e.target.value)} />}
           </Field>
           {checkout.error && <Alert>{errorMessage(checkout.error)}</Alert>}
-          <div className="flex justify-end gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
             <Button type="button" variant="ghost" onClick={() => setAsking(false)}>Voltar</Button>
             <Button type="submit" loading={checkout.isPending} disabled={doc.replace(/\D/g, '').length < 11}>Continuar para pagamento</Button>
           </div>
@@ -183,7 +183,7 @@ function Modules() {
         <Toggle label="Despesas" hint="Gastos do negócio (frete, aluguel, anúncios) no resultado." checked={value('module_expenses', modules.expenses)}
           disabled={!canAdmin || save.isPending} onChange={(v) => save.mutate({ key: 'module_expenses', value: v })} />
       </div>
-      {!canAdmin && <p className="mt-2 text-xs text-stone-500">Somente administradores podem alterar.</p>}
+      {!canAdmin && <p className="mt-2 text-[13px] text-stone-600">Somente administradores podem alterar.</p>}
       {save.error && <div className="mt-2"><Alert>{errorMessage(save.error)}</Alert></div>}
     </Card>
   )
@@ -266,7 +266,7 @@ function Members() {
           const canManage = canAdmin && !isMe && (role === 'owner' || (m.role !== 'owner' && m.role !== 'admin'))
           return (
             <li key={m.user_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-              <div className="min-w-0"><p className="truncate">{m.email}{isMe && ' (você)'}</p><p className="text-xs text-stone-500">{ROLE_HELP[m.role]}</p></div>
+              <div className="min-w-0"><p className="truncate">{m.email}{isMe && ' (você)'}</p><p className="text-[13px] text-stone-600">{ROLE_HELP[m.role]}</p></div>
               <div className="flex items-center gap-2">
                 {canManage ? (
                   <Select aria-label={`Papel de ${m.email}`} className="w-auto" value={m.role} disabled={change.isPending}

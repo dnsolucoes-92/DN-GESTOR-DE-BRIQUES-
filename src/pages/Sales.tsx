@@ -9,8 +9,8 @@ import { centsToDecimal, centsToInput, formatCents, parseMoneyToCents, toCents }
 import type { InventoryItem } from '../lib/types'
 import { CancelModal } from '../components/CancelModal'
 import { PaymentChoice, effectivePayMode, type PayState } from '../components/PaymentChoice'
-import { ContactSelect, PaymentModal, PaymentsList, StatusBadge, newClientRef, useInvalidateAll } from '../components/ops'
-import { Alert, Button, Card, ErrorState, Field, Input, LinkButton, Loading, Money, MoneyInput, PageHeader, Textarea } from '../components/ui'
+import { ContactSelect, OperationSummary, PaymentModal, PaymentsList, StatusBadge, newClientRef, useInvalidateAll } from '../components/ops'
+import { Alert, Button, Card, ErrorState, Field, Input, LinkButton, Loading, Money, MoneyInput, PageHeader, SectionTitle, SignedMoney, StickyActions, Textarea } from '../components/ui'
 
 interface Line { lotId: string; quantity: string; price: string }
 
@@ -105,20 +105,20 @@ function SaleForm({ draft, stock }: { draft?: Awaited<ReturnType<typeof getSale>
 
   return (
     <form className="max-w-3xl" noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); submit(true) }}>
-      <PageHeader title={draft ? 'Editar rascunho de venda' : 'Registrar venda'} back="/movimentacoes?tipo=vendas" />
+      <PageHeader title={draft ? 'Continuar venda' : 'Registrar venda'} back="/movimentacoes?tipo=vendas" subtitle="As peças saem do estoque e o lucro aparece na hora." />
       <div className="flex flex-col gap-4">
         <Card>
-          <h2 className="mb-3 font-semibold">O que você vendeu</h2>
+          <SectionTitle>O que você vendeu</SectionTitle>
           {lines.length > 0 && (
             <ul className="mb-4 flex flex-col gap-3">
               {lines.map((l) => {
                 const lot = byId.get(l.lotId)
                 return (
-                  <li key={l.lotId} className="rounded-lg border border-stone-200 p-3">
+                  <li key={l.lotId} className="rounded-xl bg-stone-50 p-3 [&_input]:bg-white">
                     <div className="mb-2 flex items-start justify-between gap-2">
                       <div>
                         <p className="font-medium">{lot?.name ?? 'Mercadoria indisponível'}</p>
-                        <p className="text-xs text-stone-500">{lot ? `${lot.quantity_on_hand} disponível · custo ${lot.unit_total_cost == null ? 'não informado' : formatCents(toCents(lot.unit_total_cost))}` : ''}</p>
+                        <p className="text-[13px] text-stone-600">{lot ? `${lot.quantity_on_hand} ${lot.quantity_on_hand === 1 ? 'disponível' : 'disponíveis'} · custo ${lot.unit_total_cost == null ? 'não informado' : formatCents(toCents(lot.unit_total_cost))}` : ''}</p>
                       </div>
                       <Button type="button" variant="ghost" aria-label={`Remover ${lot?.name ?? 'item'}`} onClick={() => setLines((ls) => ls.filter((x) => x.lotId !== l.lotId))}>✕</Button>
                     </div>
@@ -135,32 +135,30 @@ function SaleForm({ draft, stock }: { draft?: Awaited<ReturnType<typeof getSale>
             {(id) => <Input id={id} type="search" placeholder="Digite o nome" value={search} onChange={(e) => setSearch(e.target.value)} />}
           </Field>
           {available.length > 0 ? (
-            <ul className="mt-2 divide-y divide-stone-100 rounded-lg border border-stone-200">
+            <ul className="mt-2 divide-y divide-stone-100 overflow-hidden rounded-xl ring-1 ring-stone-200">
               {available.map((i) => (
                 <li key={i.id}>
-                  <button type="button" className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-stone-50"
+                  <button type="button" className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left text-sm hover:bg-stone-50 active:bg-stone-100"
                     onClick={() => { setLines((ls) => [...ls, { lotId: i.id, quantity: '1', price: priceOf(i) }]); setSearch('') }}>
-                    <span className="min-w-0 truncate">{i.name} <span className="text-stone-500">· {i.quantity_on_hand} un. · {formatDate(i.acquired_on)}</span></span>
-                    <span className="shrink-0 text-brand-700">+ Adicionar</span>
+                    <span className="min-w-0"><span className="block truncate font-medium">{i.name}</span><span className="block text-[13px] text-stone-600">{i.quantity_on_hand} un. · entrou em {formatDate(i.acquired_on)}</span></span>
+                    <span className="shrink-0 font-semibold text-brand-700">+ Adicionar</span>
                   </button>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="mt-2 text-sm text-stone-500">
+            <p className="mt-2 text-sm text-stone-600">
               {stock.some((i) => i.quantity_on_hand > 0) ? 'Nenhuma mercadoria disponível com esse nome.' : <>Não há mercadorias disponíveis. <Link to="/estoque/novo" className="text-brand-700 underline">Adicionar ao estoque</Link>.</>}
             </p>
           )}
 
-          <div className="mt-4 flex flex-col gap-2 border-t border-stone-200 pt-3 text-sm">
-            <p className="flex justify-between"><span>Itens</span><span className="tabular">{formatCents(subtotalCents)}</span></p>
+          <div className="mt-4 flex flex-col gap-2 border-t border-stone-100 pt-3 text-sm">
+            <p className="flex justify-between text-stone-700"><span>Itens</span><span className="tabular">{formatCents(subtotalCents)}</span></p>
             <div className="flex items-center justify-between gap-3">
-              <label htmlFor="discount">Desconto</label>
+              <label htmlFor="discount" className="text-stone-700">Desconto</label>
               <div className="w-36"><MoneyInput id="discount" value={discount} onChange={(e) => setDiscount(e.target.value)} /></div>
             </div>
-            {errors.discount && <p className="text-right text-xs text-red-700">{errors.discount}</p>}
-            <p className="flex justify-between text-lg font-semibold"><span>Total</span><span className="tabular">{formatCents(totalCents)}</span></p>
-            {lines.length > 0 && costCents > 0 && <p className="flex justify-between text-xs text-stone-500"><span>Custo das mercadorias</span><span className="tabular">{formatCents(costCents)} · margem {formatCents(totalCents - costCents)}</span></p>}
+            {errors.discount && <p className="text-right text-[13px] font-medium text-red-700">{errors.discount}</p>}
           </div>
         </Card>
 
@@ -175,11 +173,21 @@ function SaleForm({ draft, stock }: { draft?: Awaited<ReturnType<typeof getSale>
         <Card><PaymentChoice kind="sale" value={pay} onChange={setPay} totalCents={totalCents} error={errors.payment} /></Card>
 
         {mutation.error && <Alert>{errorMessage(mutation.error)}</Alert>}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="secondary" loading={mutation.isPending && !mutation.variables?.confirm} disabled={mutation.isPending} onClick={() => submit(false)}>Salvar rascunho</Button>
-          <Button type="submit" loading={mutation.isPending && mutation.variables?.confirm} disabled={mutation.isPending}>Confirmar venda</Button>
-        </div>
-        <p className="text-right text-xs text-stone-500">Ao confirmar, as mercadorias saem do estoque.</p>
+        <StickyActions>
+          <div className="rounded-2xl bg-white p-3 shadow-float ring-1 ring-stone-900/5">
+            <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
+              <span className="text-sm font-medium text-stone-600">Total</span>
+              <span className="text-right">
+                <span className="block text-xl font-bold tabular">{formatCents(totalCents)}</span>
+                {lines.length > 0 && costCents > 0 && <span className="block text-[13px] text-stone-600">lucro <SignedMoney cents={totalCents - costCents} className="font-semibold" /></span>}
+              </span>
+            </div>
+            <div className="flex gap-2">
+              <Button type="button" variant="ghost" className="shrink-0" loading={mutation.isPending && !mutation.variables?.confirm} disabled={mutation.isPending} onClick={() => submit(false)}>Terminar depois</Button>
+              <Button type="submit" className="flex-1" loading={mutation.isPending && mutation.variables?.confirm} disabled={mutation.isPending}>Confirmar venda</Button>
+            </div>
+          </div>
+        </StickyActions>
       </div>
     </form>
   )
@@ -206,51 +214,46 @@ export function SaleDetailPage() {
     <div className="max-w-3xl">
       <PageHeader title={`Venda de ${formatDate(s.sale_date)}`} back="/movimentacoes?tipo=vendas"
         subtitle={<span className="inline-flex items-center gap-2"><StatusBadge status={s.status} balance={s.balance} />{s.contact_name && <>Comprador: {s.contact_name}</>}</span>}
-        actions={canOperate && <>
-          {s.status === 'draft' && <>
-            <LinkButton to={`/vendas/${s.id}/editar`} variant="secondary">Editar</LinkButton>
-            <Button variant="ghost" loading={discard.isPending} onClick={() => window.confirm('Descartar este rascunho?') && discard.mutate()}>Descartar</Button>
-            <Button loading={confirm.isPending} onClick={() => confirm.mutate()}>Confirmar venda</Button>
-          </>}
-          {s.status === 'confirmed' && <>
-            <Button variant="ghost" onClick={() => setCancelling(true)}>Cancelar venda</Button>
-            {toCents(s.balance) > 0 && <Button onClick={() => setPaying(true)}>Registrar recebimento</Button>}
-          </>}
+        actions={canOperate && s.status === 'draft' && <>
+          <LinkButton to={`/vendas/${s.id}/editar`} variant="secondary">Editar</LinkButton>
+          <Button variant="ghost" loading={discard.isPending} onClick={() => window.confirm('Descartar esta venda não confirmada?') && discard.mutate()}>Descartar</Button>
+          <Button loading={confirm.isPending} onClick={() => confirm.mutate()}>Confirmar venda</Button>
         </>} />
       {(confirm.error || discard.error) && <div className="mb-4"><Alert>{errorMessage(confirm.error ?? discard.error)}</Alert></div>}
       {s.status === 'cancelled' && <div className="mb-4"><Alert tone="warning">Cancelada em {formatDateTime(s.cancelled_at)}{s.cancel_reason && ` — ${s.cancel_reason}`}. {s.returned_to_stock ? 'Mercadorias devolvidas ao estoque.' : 'Mercadorias não voltaram ao estoque.'}</Alert></div>}
 
-      <div className="mb-4 grid grid-cols-3 gap-3">
-        <Card><p className="text-xs text-stone-500">Total</p><p className="text-lg font-semibold"><Money value={s.total} /></p></Card>
-        <Card><p className="text-xs text-stone-500">Recebido</p><p className="text-lg font-semibold"><Money value={s.paid} /></p></Card>
-        <Card><p className="text-xs text-stone-500">A receber</p><p className={`text-lg font-semibold ${toCents(s.balance) > 0 ? 'text-amber-700' : ''}`}><Money value={s.balance} /></p></Card>
-      </div>
+      <OperationSummary kind="sale" total={s.total} paid={s.paid} balance={s.balance}
+        extra={canOperate && s.status === 'confirmed' && toCents(s.balance) > 0 && <Button className="mt-4 w-full" onClick={() => setPaying(true)}>Registrar recebimento</Button>} />
 
       <Card className="mb-4">
-        <h2 className="mb-2 font-semibold">Itens</h2>
+        <SectionTitle>Itens</SectionTitle>
         <ul className="divide-y divide-stone-100">
           {items.map((i) => (
-            <li key={i.id} className="flex justify-between gap-3 py-2 text-sm">
-              <div>
-                <Link to={`/estoque/${i.inventory_item_id}`} className="hover:underline">{i.quantity} × {i.description}</Link>
-                <p className="text-xs text-stone-500">
+            <li key={i.id} className="flex justify-between gap-3 py-2.5 text-sm">
+              <div className="min-w-0">
+                <Link to={`/estoque/${i.inventory_item_id}`} className="font-medium hover:underline">{i.quantity} × {i.description}</Link>
+                <p className="text-[13px] text-stone-600">
                   <Money value={i.unit_price} /> cada
                   {toCents(i.discount_share) > 0 && <> · desconto <Money value={i.discount_share} /></>}
                   {s.status !== 'draft' && <> · custo {i.cost_total == null ? 'não informado' : <Money value={i.cost_total} />}</>}
                 </p>
               </div>
-              <Money value={i.net_total} className="font-medium" />
+              <Money value={i.net_total} className="font-semibold" />
             </li>
           ))}
         </ul>
-        <div className="mt-2 border-t border-stone-200 pt-2 text-sm">
-          {toCents(s.discount) > 0 && <p className="flex justify-between text-stone-600"><span>Desconto</span><span>− <Money value={s.discount} /></span></p>}
-          {s.status !== 'draft' && <p className="flex justify-between text-stone-600"><span>Margem{unknownCost && ' (há itens sem custo)'}</span><span>{formatCents(toCents(s.total) - costCents)}</span></p>}
+        <div className="mt-2 flex flex-col gap-1 border-t border-stone-100 pt-2 text-sm">
+          {toCents(s.discount) > 0 && <p className="flex justify-between text-stone-700"><span>Desconto</span><span>− <Money value={s.discount} /></span></p>}
+          {s.status !== 'draft' && <p className="flex justify-between font-semibold"><span>Lucro{unknownCost && ' (há itens sem custo)'}</span><SignedMoney cents={toCents(s.total) - costCents} /></p>}
         </div>
         {s.notes && <p className="mt-3 text-sm whitespace-pre-line text-stone-600">{s.notes}</p>}
       </Card>
 
-      {s.status !== 'draft' && <Card><h2 className="mb-2 font-semibold">Recebimentos</h2><PaymentsList payments={payments} canOperate={canOperate} /></Card>}
+      {s.status !== 'draft' && <Card className="mb-4"><SectionTitle>Recebimentos</SectionTitle><PaymentsList payments={payments} canOperate={canOperate} /></Card>}
+
+      {canOperate && s.status === 'confirmed' && (
+        <Button variant="danger-soft" className="mt-2 w-full" onClick={() => setCancelling(true)}>Cancelar venda</Button>
+      )}
 
       {paying && <PaymentModal open onClose={() => setPaying(false)} saleId={s.id} balance={s.balance} />}
       {cancelling && <CancelModal open onClose={() => setCancelling(false)} kind="sale" paid={s.paid}

@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 import { AuthProvider } from './lib/auth'
+import { PrivacyProvider } from './lib/privacy'
+import '@fontsource-variable/inter'
 import './index.css'
 
 const queryClient = new QueryClient({
@@ -17,7 +19,9 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <App />
+        <PrivacyProvider>
+          <App />
+        </PrivacyProvider>
       </AuthProvider>
     </QueryClientProvider>
   </StrictMode>,

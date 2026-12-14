@@ -27,7 +27,7 @@ export function ContactsPage() {
       {q.error && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
       {q.data?.length === 0 && <EmptyState title="Nenhum contato" description="Contatos são opcionais. Cadastre quem compra ou vende com você para acompanhar o histórico." />}
       {items.length > 0 && (
-        <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white">
+        <ul className="divide-y divide-stone-100 rounded-2xl bg-white shadow-card">
           {items.map((c) => (
             <li key={c.id}><Link to={`/contatos/${c.id}`} className="flex justify-between gap-3 px-4 py-3 hover:bg-stone-50"><span className="font-medium">{c.name}</span><span className="text-sm text-stone-500">{c.phone}</span></Link></li>
           ))}
@@ -58,7 +58,7 @@ function ContactModal({ contact, onClose }: { contact?: Contact; onClose: () => 
         <Field label="Telefone" optional>{(id) => <Input id={id} type="tel" maxLength={40} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />}</Field>
         <Field label="Observações" optional>{(id) => <Textarea id={id} maxLength={2000} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />}</Field>
         {mutation.error && <Alert>{errorMessage(mutation.error)}</Alert>}
-        <div className="flex justify-end gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
           <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
           <Button type="submit" loading={mutation.isPending} disabled={!form.name.trim()}>Salvar</Button>
         </div>

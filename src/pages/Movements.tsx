@@ -1,13 +1,14 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { listPurchases, listSales } from '../lib/api'
 import { useBusiness } from '../lib/business'
 import { formatDate } from '../lib/dates'
 import { toCents } from '../lib/money'
 import type { OperationStatus } from '../lib/types'
 import { StatusBadge } from '../components/ops'
-import { EmptyState, ErrorState, LimitNotice, LinkButton, Loading, Money, PageHeader } from '../components/ui'
+import { ICONS } from '../components/icons'
+import { EmptyState, ErrorState, LimitNotice, LinkButton, ListCard, ListRow, Loading, Money, PageHeader, Tabs } from '../components/ui'
 
 const TABS = [
   { key: 'todas', label: 'Todas' },
@@ -47,19 +48,12 @@ export function MovementsPage() {
           <LinkButton to="/compras/nova" variant="secondary">Comprei</LinkButton>
           <LinkButton to="/vendas/nova">Vendi</LinkButton>
         </>} />
-      <div role="tablist" aria-label="Tipo de movimentação" className="mb-4 flex gap-1 rounded-lg bg-stone-200/60 p-1">
-        {TABS.map((t) => (
-          <button key={t.key} role="tab" aria-selected={tab === t.key}
-            onClick={() => setParams(t.key === 'todas' ? {} : { tipo: t.key }, { replace: true })}
-            className={`flex-1 rounded-md px-2 py-1.5 text-sm font-medium ${tab === t.key ? 'bg-white shadow-xs' : 'text-stone-600'}`}>
-            {t.label}{ready && <span className="ml-1 text-xs text-stone-500 tabular">{counts[t.key]}</span>}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Tipo de movimentação" tabs={TABS.map((t) => ({ ...t, count: ready ? counts[t.key] : undefined }))} value={tab}
+        onChange={(k) => setParams(k === 'todas' ? {} : { tipo: k }, { replace: true })} />
       {loading && <Loading />}
       {error && <ErrorState error={error} onRetry={() => { sales.refetch(); purchases.refetch() }} />}
       {ready && visible.length === 0 && (
-        <EmptyState
+        <EmptyState icon={ICONS.moves}
           title={tab === 'vendas' ? 'Nenhuma venda registrada' : tab === 'compras' ? 'Nenhuma compra registrada' : 'Nada por aqui ainda'}
           description={tab === 'compras' ? 'Registre o que você comprou para revender: as peças entram no estoque com o custo pago.'
             : 'Quando vender algo do estoque, registre aqui. O estoque baixa sozinho e o lucro aparece na hora.'}
@@ -69,9 +63,9 @@ export function MovementsPage() {
           </div>} />
       )}
       {visible.length > 0 && (
-        <ul className="grid gap-2">
+        <ListCard>
           {visible.map((r) => <MovementRow key={`${r.kind}-${r.id}`} row={r} />)}
-        </ul>
+        </ListCard>
       )}
       {ready && <LimitNotice count={Math.max(counts.vendas, counts.compras)} />}
     </div>
@@ -81,29 +75,21 @@ export function MovementsPage() {
 function MovementRow({ row: r }: { row: Row }) {
   const sale = r.kind === 'sale'
   const cancelled = r.status === 'cancelled'
+  const open = r.status === 'confirmed' && toCents(r.balance) > 0
   return (
     <li className="min-w-0">
-      <Link to={sale ? `/vendas/${r.id}` : `/compras/${r.id}`}
-        className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3 hover:border-stone-300">
-        <div className="flex min-w-0 items-center gap-3">
-          <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold ${sale ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'}`}>
-            {sale ? '↑' : '↓'}
-          </span>
-          <div className="min-w-0">
-            <p className="line-clamp-2 font-medium break-words">{r.items_summary || (sale ? 'Venda' : 'Compra')}</p>
-            <p className="text-xs text-stone-500">{sale ? 'Venda' : 'Compra'} · {formatDate(r.date)}{r.contact_name && ` · ${r.contact_name}`}</p>
-          </div>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className={`font-semibold tabular ${cancelled ? 'text-stone-400 line-through' : sale ? 'text-emerald-700' : 'text-stone-900'}`}>
+      <ListRow to={sale ? `/vendas/${r.id}` : `/compras/${r.id}`} icon={sale ? ICONS.in : ICONS.out} iconTone={sale ? 'in' : 'out'} muted={cancelled}
+        title={r.items_summary || (sale ? 'Venda' : 'Compra')}
+        subtitle={`${sale ? 'Venda' : 'Compra'} · ${formatDate(r.date)}${r.contact_name ? ` · ${r.contact_name}` : ''}`}
+        right={<>
+          <p className={`font-semibold tabular ${cancelled ? 'text-stone-400 line-through' : sale ? 'text-brand-700' : 'text-stone-900'}`}>
             {sale ? '+' : '−'} <Money value={r.total} />
           </p>
           <div className="mt-0.5 flex items-center justify-end gap-1">
-            {r.status === 'confirmed' && toCents(r.balance) > 0 && <span className="text-xs text-stone-500">falta <Money value={r.balance} /></span>}
-            <StatusBadge status={r.status} balance={r.balance} />
+            {open && <span className="text-[13px] font-medium text-amber-700">falta <Money value={r.balance} /></span>}
+            {(cancelled || r.status === 'draft') && <StatusBadge status={r.status} balance={r.balance} />}
           </div>
-        </div>
-      </Link>
+        </>} />
     </li>
   )
 }
