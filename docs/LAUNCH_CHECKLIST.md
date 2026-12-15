@@ -1,6 +1,6 @@
 # Checklist de lançamento
 
-Estado em 11/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificação parcial · ⛔ pendente/bloqueador · ➖ fora do escopo do MVP.
+Estado em 15/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificação parcial · ⛔ pendente/bloqueador · ➖ fora do escopo do MVP.
 
 ## Bloqueadores de lançamento
 
@@ -13,6 +13,17 @@ Estado em 11/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificaç�
 | B3 | Auth em produção: SMTP próprio | ⛔ | URL do site resolvida (B2.1). O SMTP padrão do Supabase está limitado a **2 e-mails por hora** (lido da configuração em 13/12/2026). Conta no Resend criada e chave de API funcionando, mas sem domínio verificado. O usuário decidiu deixar o domínio para depois. **Falta:** domínio próprio → verificar no Resend (registros DNS) → configurar o SMTP do Supabase Auth (`smtp.resend.com`, porta 465, usuário `resend`) e aumentar o limite de envios. |
 | B4 | Cobrança: Asaas, R$ 49,90/mês, 14 dias grátis | 🟡 | **Testado de ponta a ponta no Asaas sandbox em 13/12/2026**, pelo site publicado: segredos `ASAAS_API_KEY`/`ASAAS_WEBHOOK_TOKEN` ativos (funções saíram do 503); checkout com CPF de teste criou a assinatura (1ª fatura no fim do teste grátis); webhook `PAYMENT_CREATED` aceito com o token; pagamento confirmado no painel do sandbox → `PAYMENT_RECEIVED` → assinatura `active` com `paid_until` +1 mês; cancelamento pelo app → `canceled`, mantendo o período pago. **Falta:** trocar a chave do sandbox pela de produção (e cadastrar o webhook no Asaas de produção com o mesmo token) quando for lançar. Dados de teste em produção (negócio "Teste de Produção") mantidos: os pagamentos são imutáveis por regra do banco e o papel do banco não pode desligar essa regra. O login da conta de teste foi bloqueado (`banned_until` = 2999-12-31; testado: "User is banned"). |
 | B5 | Termos de uso e política de privacidade (LGPD) para cadastro público | ✅ | Implementado em 13/12/2026: páginas públicas `/termos` e `/privacidade` (com ou sem login), aceite obrigatório no cadastro com a versão registrada na conta (`raw_user_meta_data.terms_version`), links no login e em Configurações. Responsável e contato vêm de `VITE_LEGAL_NAME`/`VITE_LEGAL_EMAIL`; o build de produção falha sem eles. Testado no E2E (aceite exigido e registrado). Nome e e-mail definidos pelo usuário e salvos nas variáveis do Netlify (13/12/2026). **Publicado em 14/12/2026 no Render** (conferido no navegador: `/termos` e `/privacidade` abrem com o nome do responsável). **Falta:** revisão por advogado recomendada (texto-base, não parecer jurídico). Contas criadas antes não têm o aceite registrado (só a conta de teste). |
+
+## Captação (página de venda e anúncios)
+
+| Item | Estado | Observação |
+| --- | --- | --- |
+| Página de venda em `/` para visitantes (`src/pages/Landing.tsx`) | ✅ | 15/12/2026. Quem já tem conta vai direto ao app. Login em `/entrar`, cadastro em `/cadastro` (endereços para anúncios). Promessas conferidas no código (sem cartão no teste, Pix/boleto/cartão, sem fidelidade, dados em São Paulo, papéis de equipe, histórico imutável). Sem depoimentos ou números inventados; o celular de demonstração é marcado como "tela ilustrativa". Testada no E2E e em 390×844 e 1440×900, sem rolagem horizontal. |
+| Nome do produto num só lugar | ✅ | `src/lib/brand.ts`. O `index.html` (título, metatags e endereço da imagem de compartilhamento) é estático e precisa ser trocado à parte. |
+| Origem do cadastro (utm_*) | ✅ | Os parâmetros `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` e `utm_term` da primeira visita com anúncio vão para `raw_user_meta_data` do usuário. Verificado localmente em 15/12/2026. |
+| Meta Pixel / Google Analytics 4 | 🟡 | Código pronto e desligado (`src/lib/analytics.ts`). Para ligar: `VITE_META_PIXEL_ID` e/ou `VITE_GA4_ID` nas variáveis do Render. Eventos: `Lead` (clique em "Testar grátis") e `CompleteRegistration` (conta criada). **Antes de ligar:** atualizar a Política de Privacidade e avaliar aviso de cookies (LGPD). |
+| Imagem de compartilhamento (`public/og.jpg`, 1200×630) | ✅ | Endereço absoluto no `index.html`; trocar quando houver domínio próprio. |
+| Tamanho do pacote | 🟡 | 200 KB gzip com a página de venda (antes 184 KB). Dividir por rota é otimização futura (P3). |
 
 ## Segurança, autenticação e autorização
 

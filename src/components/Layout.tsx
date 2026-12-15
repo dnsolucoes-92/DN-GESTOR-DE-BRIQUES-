@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { BRAND } from '../lib/brand'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useBusiness } from '../lib/business'
 import { supabase } from '../lib/supabase'
@@ -83,7 +84,7 @@ export function Layout() {
         <div className="flex items-center gap-2.5 px-2">
           <Logo className="size-9" />
           <div className="min-w-0">
-            <p className="text-[13px] font-semibold text-brand-700">Organizador de Briques</p>
+            <p className="text-[13px] font-semibold text-brand-700">{BRAND.name}</p>
             <BusinessSwitcher current={business.id} businesses={businesses} onSelect={select} />
           </div>
         </div>
@@ -201,7 +202,7 @@ export function MorePage() {
         <Logo className="size-12" />
         <div className="min-w-0">
           <p className="truncate text-lg font-bold">{business.name}</p>
-          <p className="text-sm text-stone-600">Organizador de Briques</p>
+          <p className="text-sm text-stone-600">{BRAND.name}</p>
         </div>
       </div>
       <ul className="divide-y divide-stone-100 overflow-hidden rounded-2xl bg-white shadow-card">

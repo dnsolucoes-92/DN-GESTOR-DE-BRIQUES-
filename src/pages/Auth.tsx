@@ -7,24 +7,26 @@ import { supabase } from '../lib/supabase'
 import { Alert, Button, Field, Input } from '../components/ui'
 import { SetupWizard } from '../components/SetupWizard'
 import { Logo } from '../components/icons'
+import { BRAND } from '../lib/brand'
+import { storedUtm, track } from '../lib/analytics'
 
 function Shell({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
   return (
     <div className="relative flex min-h-dvh items-center justify-center overflow-hidden p-4">
       <div aria-hidden className="hero-surface absolute inset-x-0 top-0 h-[42dvh] rounded-b-[2.5rem]" />
       <div className={`relative w-full animate-enter ${wide ? 'max-w-md' : 'max-w-sm'}`}>
-        <div className="mb-6 flex flex-col items-center gap-3 text-center text-white">
+        <Link to="/" className="mb-6 flex flex-col items-center gap-3 text-center text-white">
           <Logo className="size-14 drop-shadow-lg" />
-          <p className="text-lg font-bold tracking-tight">Organizador de Briques</p>
-        </div>
+          <p className="text-lg font-bold tracking-tight">{BRAND.name}</p>
+        </Link>
         <div className="rounded-3xl bg-white p-6 shadow-float">{children}</div>
       </div>
     </div>
   )
 }
 
-export function LoginPage() {
-  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>('signin')
+export function LoginPage({ initialMode = 'signin' }: { initialMode?: 'signin' | 'signup' }) {
+  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>(initialMode)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [accepted, setAccepted] = useState(false)
@@ -47,10 +49,12 @@ export function LoginPage() {
           options: {
             emailRedirectTo: window.location.origin,
             // Registro do aceite (versão do texto); a data fica em auth.users.created_at.
-            data: { terms_version: LEGAL.version, privacy_version: LEGAL.version },
+            // utm_*: campanha de origem do cadastro (quando veio de anúncio).
+            data: { terms_version: LEGAL.version, privacy_version: LEGAL.version, ...storedUtm() },
           },
         })
         if (error) throw error
+        track('CompleteRegistration')
         if (!data.session) setInfo('Conta criada. Enviamos um e-mail de confirmação — confirme para entrar.')
       }
     },

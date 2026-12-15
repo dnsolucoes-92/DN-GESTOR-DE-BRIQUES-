@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { BRAND } from '../lib/brand'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { addMember, cancelSubscription, createCategory, deleteCategory, listCategories, listMembers, removeMember, renameCategory, startCheckout, updateBusiness, updateMemberRole, type CheckoutResult } from '../lib/api'
@@ -131,7 +132,7 @@ function SubscriptionCard() {
         {cancel.error && <div className="mt-2"><Alert>{errorMessage(cancel.error)}</Alert></div>}
       </div>
 
-      <Modal open={asking} title="Assinar o Organizador de Briques" onClose={() => setAsking(false)}>
+      <Modal open={asking} title={`Assinar o ${BRAND.name}`} onClose={() => setAsking(false)}>
         <form className="flex flex-col gap-3" onSubmit={(e: FormEvent) => { e.preventDefault(); checkout.mutate(true) }}>
           <p className="text-sm text-stone-600">
             {PLAN_PRICE_LABEL}. {billing.phase === 'trial'

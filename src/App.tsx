@@ -6,6 +6,7 @@ import { useAuth } from './lib/auth'
 import { BusinessProvider, useMemberships } from './lib/business'
 import { isConfigured } from './lib/supabase'
 import { LoginPage, OnboardingPage, ResetPasswordPage } from './pages/Auth'
+import { LandingPage } from './pages/Landing'
 import { PrivacyPage, TermsPage } from './pages/Legal'
 import { ContactDetailPage, ContactsPage } from './pages/Contacts'
 import { DashboardPage } from './pages/Dashboard'
@@ -51,6 +52,9 @@ function Authenticated() {
           <Route path="contatos/:id" element={<ModuleGate module="contacts" label="Contatos"><ContactDetailPage /></ModuleGate>} />
           <Route path="configuracoes" element={<SettingsPage />} />
           <Route path="mais" element={<MorePage />} />
+          {/* Já logado: entrar/cadastro levam ao início. */}
+          <Route path="entrar" element={<Navigate to="/" replace />} />
+          <Route path="cadastro" element={<Navigate to="/" replace />} />
           <Route path="*" element={<p className="text-stone-500">Página não encontrada.</p>} />
         </Route>
       </Routes>
@@ -64,15 +68,26 @@ export default function App() {
     return <div className="p-6"><ErrorState error={new Error('Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no arquivo .env (veja o README).')} /></div>
   }
   if (loading) return <Loading />
-  if (session && recovering) return <ResetPasswordPage onDone={finishRecovery} />
   return (
     <BrowserRouter>
+      {/* Link de "esqueci a senha": a troca de senha vem antes de qualquer rota. */}
+      {session && recovering ? <ResetPasswordPage onDone={finishRecovery} /> : (
       <Routes>
         {/* Termos e privacidade são públicos: abrem com ou sem login. */}
         <Route path="termos" element={<TermsPage />} />
         <Route path="privacidade" element={<PrivacyPage />} />
-        <Route path="*" element={session ? <Authenticated key={session.user.id} /> : <LoginPage />} />
+        {session ? (
+          <Route path="*" element={<Authenticated key={session.user.id} />} />
+        ) : (
+          <>
+            {/* Visitante: página de venda no início; entrar e cadastro com endereço próprio (anúncios). */}
+            <Route index element={<LandingPage />} />
+            <Route path="cadastro" element={<LoginPage initialMode="signup" key="signup" />} />
+            <Route path="*" element={<LoginPage key="signin" />} />
+          </>
+        )}
       </Routes>
+      )}
     </BrowserRouter>
   )
 }

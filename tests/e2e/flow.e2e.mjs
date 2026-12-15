@@ -26,8 +26,10 @@ const step = (s) => console.log('✓', s)
 const text = (page) => page.locator('main').innerText()
 
 async function signUp(page, email) {
+  // Como um cliente: página de venda → botão principal → cadastro.
   await page.goto(BASE)
-  await page.getByRole('button', { name: /Criar conta/ }).last().click()
+  await page.getByRole('link', { name: /Testar grátis por 14 dias/ }).first().click()
+  await page.getByRole('heading', { name: 'Criar conta' }).waitFor()
   await page.getByLabel('E-mail').fill(email)
   await page.getByLabel('Senha').fill('senha-segura-123')
   await page.getByRole('checkbox', { name: /Li e aceito/ }).check()
@@ -47,8 +49,21 @@ try {
   await page.getByRole('link', { name: 'Política de Privacidade' }).last().click()
   await page.getByRole('heading', { name: 'Política de Privacidade' }).waitFor()
   assert.match(await page.locator('article').innerText(), /Asaas/)
+  // Página de venda: visitante vê a oferta; "Entrar" leva ao login; calculadora funciona.
   await page.goto(BASE)
-  await page.getByRole('button', { name: /Criar conta/ }).last().click()
+  await page.getByRole('heading', { level: 1, name: /quanto você lucra/ }).waitFor()
+  assert.match(await page.locator('#preco').innerText(), /R\$\s49,90/)
+  await page.getByLabel('Paguei na peça').fill('1.000')
+  await page.getByLabel('Conserto e frete').fill('150')
+  await page.getByLabel('Vendi por').fill('1.400')
+  await page.getByText('Seu lucro real').locator('..').getByText(/R\$\s250,00/).waitFor()
+  await shot(page, '00-pagina-de-venda')
+  await page.getByRole('banner').getByRole('link', { name: 'Entrar' }).click()
+  await page.getByRole('heading', { name: 'Entrar' }).waitFor()
+  assert.equal(new URL(page.url()).pathname, '/entrar')
+  step('página de venda: oferta, preço, calculadora e link para entrar')
+
+  await page.goto(`${BASE}/cadastro`)
   await page.getByLabel('E-mail').fill(`sem-aceite+${run}@exemplo.com`)
   await page.getByLabel('Senha').fill('senha-segura-123')
   await page.getByRole('button', { name: 'Criar conta' }).click()
@@ -300,7 +315,7 @@ try {
 
   // Mobile
   const mobile = await newPage({ width: 390, height: 844 })
-  await mobile.goto(BASE)
+  await mobile.goto(`${BASE}/entrar`)
   await mobile.getByLabel('E-mail').fill(`ana+${run}@exemplo.com`)
   await mobile.getByLabel('Senha').fill('senha-segura-123')
   await mobile.getByRole('button', { name: 'Entrar' }).click()
@@ -347,7 +362,7 @@ try {
   await recovery.getByRole('button', { name: 'Salvar nova senha' }).click()
   await recovery.getByRole('heading', { name: 'Início' }).waitFor()
   const relogin = await newPage()
-  await relogin.goto(BASE)
+  await relogin.goto(`${BASE}/entrar`)
   await relogin.getByLabel('E-mail').fill(`ana+${run}@exemplo.com`)
   await relogin.getByLabel('Senha').fill('nova-senha-456')
   await relogin.getByRole('button', { name: 'Entrar' }).click()

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { BRAND } from '../lib/brand'
 import { Link } from 'react-router'
 import { PLAN_PRICE_LABEL, TRIAL_DAYS } from '../lib/billing'
 import { LEGAL, legalConfigured } from '../lib/legal'
@@ -7,7 +8,7 @@ function LegalShell({ title, children }: { title: string; children: ReactNode })
   return (
     <div className="min-h-dvh bg-stone-50 px-4 py-8">
       <article className="mx-auto max-w-2xl rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
-        <p className="text-sm font-semibold tracking-wide text-brand-700 uppercase">Organizador de Briques</p>
+        <p className="text-sm font-semibold tracking-wide text-brand-700 uppercase">{BRAND.name}</p>
         <h1 className="mt-2 text-2xl font-semibold">{title}</h1>
         <p className="mt-1 text-sm text-stone-500">Versão de {LEGAL.updatedAt}</p>
         {!legalConfigured && (
@@ -47,7 +48,7 @@ export function TermsPage() {
   return (
     <LegalShell title="Termos de Uso">
       <p>
-        Estes termos regem o uso do Organizador de Briques (o “serviço”), oferecido por <strong>{controller()}</strong>.
+        Estes termos regem o uso do {BRAND.name} (o “serviço”), oferecido por <strong>{controller()}</strong>.
         Ao criar uma conta, você declara que leu e concorda com estes termos e com a{' '}
         <Link to="/privacidade" className="text-brand-700 underline">Política de Privacidade</Link>.
       </p>
@@ -128,7 +129,7 @@ export function PrivacyPage() {
   return (
     <LegalShell title="Política de Privacidade">
       <p>
-        Esta política explica quais dados pessoais o Organizador de Briques trata, para quê e quais são os seus direitos, de
+        Esta política explica quais dados pessoais o {BRAND.name} trata, para quê e quais são os seus direitos, de
         acordo com a Lei nº 13.709/2018 (LGPD). O controlador dos dados das contas é <strong>{controller()}</strong>.
       </p>
 
