@@ -59,6 +59,20 @@ Deno.serve(async (req) => {
         })
         if (error) throw error
       },
+      getPlan: async () => {
+        const { data, error } = await admin.from('billing_config').select('plan_name, plan_price').single()
+        if (error) throw error
+        return { name: data.plan_name as string, price: Number(data.plan_price) }
+      },
+      claimCheckout: async (businessId) => {
+        const { data, error } = await admin.rpc('billing_claim_checkout', { p_business_id: businessId })
+        if (error) throw error
+        return data === true
+      },
+      releaseCheckout: async (businessId) => {
+        const { error } = await admin.rpc('billing_release_checkout', { p_business_id: businessId })
+        if (error) throw error
+      },
       markCanceled: async (businessId) => {
         const { error } = await admin.from('business_subscriptions').update({ status: 'canceled' }).eq('business_id', businessId)
         if (error) throw error

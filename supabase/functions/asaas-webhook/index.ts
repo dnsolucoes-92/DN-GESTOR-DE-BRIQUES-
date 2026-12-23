@@ -38,6 +38,8 @@ Deno.serve(async (req) => {
     p_event: event.event,
     p_subscription_id: event.subscriptionId,
     p_due_date: event.dueDate,
+    p_payment_id: event.paymentId,
+    p_value: event.value,
   })
   if (error) {
     // 500 faz o Asaas reenviar; o evento só é gravado se a transação concluir.

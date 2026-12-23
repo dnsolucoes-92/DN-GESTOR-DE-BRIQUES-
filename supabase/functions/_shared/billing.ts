@@ -5,11 +5,9 @@
  * Referência da API: https://docs.asaas.com (assinaturas, clientes, webhooks).
  */
 
-export const PLAN = {
-  value: 49.9,
-  cycle: 'MONTHLY',
-  description: 'Organizador de Briques — assinatura mensal',
-} as const
+/** Plano vigente: lido de public.billing_config (fonte única), nunca fixo no código. */
+export interface Plan { name: string; price: number }
+export const PLAN_CYCLE = 'MONTHLY'
 
 export class BillingError extends Error {
   readonly status: number
@@ -78,7 +76,7 @@ export function createAsaasClient(fetchFn: FetchFn, baseUrl: string, apiKey: str
       headers: {
         access_token: apiKey,
         'Content-Type': 'application/json',
-        'User-Agent': 'OrganizadorDeBriques/1.0',
+        'User-Agent': 'BomNegocio/1.0',
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
@@ -97,14 +95,14 @@ export function createAsaasClient(fetchFn: FetchFn, baseUrl: string, apiKey: str
   return {
     createCustomer: (input: { name: string; cpfCnpj: string; email?: string | null; externalReference: string }) =>
       call<{ id: string }>('POST', '/customers', input),
-    createSubscription: (input: { customer: string; nextDueDate: string; externalReference: string }) =>
+    createSubscription: (input: { customer: string; nextDueDate: string; externalReference: string; plan: Plan }) =>
       call<{ id: string }>('POST', '/subscriptions', {
         customer: input.customer,
         billingType: 'UNDEFINED', // o cliente escolhe Pix, boleto ou cartão na fatura
-        value: PLAN.value,
-        cycle: PLAN.cycle,
+        value: input.plan.price,
+        cycle: PLAN_CYCLE,
         nextDueDate: input.nextDueDate,
-        description: PLAN.description,
+        description: input.plan.name,
         externalReference: input.externalReference,
       }),
     getSubscription: (id: string) => call<{ id: string; status: string; deleted?: boolean }>('GET', `/subscriptions/${id}`),
@@ -135,6 +133,10 @@ export interface CheckoutDeps {
   getSubscription: (businessId: string) => Promise<SubscriptionRow | null>
   linkSubscription: (businessId: string, customerId: string, subscriptionId: string) => Promise<void>
   markCanceled: (businessId: string) => Promise<void>
+  getPlan: () => Promise<Plan>
+  /** Trava atômica no banco: false se outro checkout do mesmo negócio está em andamento. */
+  claimCheckout: (businessId: string) => Promise<boolean>
+  releaseCheckout: (businessId: string) => Promise<void>
 }
 
 export interface CheckoutInput { businessId: string; userId: string; userEmail: string | null; cpfCnpj?: string | null; name?: string | null }
@@ -162,6 +164,20 @@ export async function startCheckout(deps: CheckoutDeps, input: CheckoutInput): P
     }
   }
 
+  // Daqui em diante criamos recursos no Asaas: só um checkout por vez por negócio,
+  // senão dois cliques simultâneos gerariam duas assinaturas (cobrança em dobro).
+  if (!(await deps.claimCheckout(input.businessId))) {
+    throw new BillingError('Já existe uma assinatura sendo criada para este negócio. Aguarde alguns segundos e tente de novo.', 409)
+  }
+  try {
+    return await createNewSubscription(deps, input, sub)
+  } catch (e) {
+    await deps.releaseCheckout(input.businessId).catch(() => {})
+    throw e
+  }
+}
+
+async function createNewSubscription(deps: CheckoutDeps, input: CheckoutInput, sub: SubscriptionRow) {
   let customerId = sub.asaas_customer_id
   if (!customerId) {
     const doc = onlyDigits(input.cpfCnpj ?? '')
@@ -180,6 +196,7 @@ export async function startCheckout(deps: CheckoutDeps, input: CheckoutInput): P
       sub.paid_until ? new Date(sub.paid_until).getTime() : 0,
     )), deps.now),
     externalReference: input.businessId,
+    plan: await deps.getPlan(),
   })
   await deps.linkSubscription(input.businessId, customerId, created.id)
   return { subscriptionId: created.id, ...(await pendingInvoice(deps.asaas, created.id)) }
@@ -211,12 +228,15 @@ async function pendingInvoice(asaas: AsaasClient, subscriptionId: string) {
 // ---------------------------------------------------------------------------
 // Webhook
 // ---------------------------------------------------------------------------
-export interface ParsedEvent { eventId: string; event: string; subscriptionId: string | null; dueDate: string | null }
+export interface ParsedEvent {
+  eventId: string; event: string; subscriptionId: string | null; dueDate: string | null
+  paymentId: string | null; value: number | null
+}
 
 export function parseWebhook(body: unknown): ParsedEvent {
   const b = body as {
     id?: unknown; event?: unknown
-    payment?: { subscription?: unknown; dueDate?: unknown }
+    payment?: { id?: unknown; subscription?: unknown; dueDate?: unknown; value?: unknown }
     subscription?: { id?: unknown }
   } | null
   if (!b || typeof b.id !== 'string' || typeof b.event !== 'string') throw new BillingError('Evento inválido.')
@@ -225,7 +245,9 @@ export function parseWebhook(body: unknown): ParsedEvent {
       : typeof b.subscription?.id === 'string' ? b.subscription.id
         : null
   const dueDate = typeof b.payment?.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.payment.dueDate) ? b.payment.dueDate : null
-  return { eventId: b.id, event: b.event, subscriptionId, dueDate }
+  const paymentId = typeof b.payment?.id === 'string' && b.payment.id.length <= 100 ? b.payment.id : null
+  const value = typeof b.payment?.value === 'number' && Number.isFinite(b.payment.value) && b.payment.value >= 0 ? b.payment.value : null
+  return { eventId: b.id, event: b.event, subscriptionId, dueDate, paymentId, value }
 }
 
 /** Comparação em tempo constante do token do webhook. */

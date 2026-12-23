@@ -41,14 +41,21 @@ describe('firstDueDate', () => {
   })
 })
 
+const PLAN = { name: 'BOM NEGÓCIO — assinatura mensal', price: 49.9 }
+
 describe('parseWebhook', () => {
   it('extrai evento de pagamento', () => {
     expect(parseWebhook({ id: 'evt_1', event: 'PAYMENT_RECEIVED', payment: { id: 'pay_1', subscription: 'sub_1', dueDate: '2026-12-25' } }))
-      .toEqual({ eventId: 'evt_1', event: 'PAYMENT_RECEIVED', subscriptionId: 'sub_1', dueDate: '2026-12-25' })
+      .toEqual({ eventId: 'evt_1', event: 'PAYMENT_RECEIVED', subscriptionId: 'sub_1', dueDate: '2026-12-25', paymentId: 'pay_1', value: null })
   })
   it('extrai evento de assinatura', () => {
     expect(parseWebhook({ id: 'evt_2', event: 'SUBSCRIPTION_DELETED', subscription: { id: 'sub_9' } }))
-      .toEqual({ eventId: 'evt_2', event: 'SUBSCRIPTION_DELETED', subscriptionId: 'sub_9', dueDate: null })
+      .toEqual({ eventId: 'evt_2', event: 'SUBSCRIPTION_DELETED', subscriptionId: 'sub_9', dueDate: null, paymentId: null, value: null })
+  })
+  it('extrai id e valor da cobrança; ignora valor inválido', () => {
+    expect(parseWebhook({ id: 'e', event: 'PAYMENT_RECEIVED', payment: { id: 'pay_9', subscription: 's', dueDate: '2026-12-25', value: 49.9 } }))
+      .toMatchObject({ paymentId: 'pay_9', value: 49.9 })
+    expect(parseWebhook({ id: 'e', event: 'PAYMENT_RECEIVED', payment: { id: 'pay_9', value: '49.9' } }).value).toBeNull()
   })
   it('rejeita corpo inválido', () => {
     expect(() => parseWebhook(null)).toThrow(BillingError)
@@ -72,12 +79,13 @@ describe('createAsaasClient', () => {
   it('envia access_token e o corpo da assinatura', async () => {
     const fetchFn = vi.fn(async () => json(200, { id: 'sub_1' }))
     const c = createAsaasClient(fetchFn, 'https://x.test/v3', 'KEY')
-    await c.createSubscription({ customer: 'cus_1', nextDueDate: '2026-12-25', externalReference: BIZ })
+    await c.createSubscription({ customer: 'cus_1', nextDueDate: '2026-12-25', externalReference: BIZ, plan: PLAN })
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('https://x.test/v3/subscriptions')
     expect((init.headers as Record<string, string>).access_token).toBe('KEY')
     expect(JSON.parse(init.body as string)).toMatchObject({
       customer: 'cus_1', billingType: 'UNDEFINED', value: 49.9, cycle: 'MONTHLY', nextDueDate: '2026-12-25', externalReference: BIZ,
+      description: 'BOM NEGÓCIO — assinatura mensal',
     })
   })
   it('converte erros do Asaas em BillingError', async () => {
@@ -103,6 +111,8 @@ describe('startCheckout', () => {
     }
     const linkSubscription = vi.fn(async () => {})
     const markCanceled = vi.fn(async () => {})
+    const releaseCheckout = vi.fn(async () => {})
+    let locked = false
     const deps: CheckoutDeps = {
       asaas: asaas as unknown as CheckoutDeps['asaas'],
       now: new Date('2026-12-11T15:00:00Z'),
@@ -113,8 +123,11 @@ describe('startCheckout', () => {
       }),
       linkSubscription,
       markCanceled,
+      getPlan: async () => PLAN,
+      claimCheckout: async () => { if (locked) return false; locked = true; return true },
+      releaseCheckout,
     }
-    return { deps, asaas, linkSubscription, markCanceled }
+    return { deps, asaas, linkSubscription, markCanceled, releaseCheckout }
   }
   const input = { businessId: BIZ, userId: 'u1', userEmail: 'a@b.c', cpfCnpj: '529.982.247-25' }
 
@@ -122,7 +135,7 @@ describe('startCheckout', () => {
     const { deps, asaas, linkSubscription } = setup({})
     const r = await startCheckout(deps, input)
     expect(asaas.createCustomer).toHaveBeenCalledWith({ name: 'Brechó da Ana', cpfCnpj: '52998224725', email: 'a@b.c', externalReference: BIZ })
-    expect(asaas.createSubscription).toHaveBeenCalledWith({ customer: 'cus_new', nextDueDate: '2026-12-25', externalReference: BIZ })
+    expect(asaas.createSubscription).toHaveBeenCalledWith({ customer: 'cus_new', nextDueDate: '2026-12-25', externalReference: BIZ, plan: PLAN })
     expect(linkSubscription).toHaveBeenCalledWith(BIZ, 'cus_new', 'sub_new')
     expect(r).toEqual({ subscriptionId: 'sub_new', invoiceUrl: 'https://pay/1', dueDate: '2026-12-25' })
   })
@@ -158,13 +171,30 @@ describe('startCheckout', () => {
     const { deps, asaas } = setup({ asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_old', status: 'canceled', trial_ends_at: '2026-11-01T00:00:00Z' })
     await startCheckout(deps, { ...input, cpfCnpj: null })
     expect(asaas.createCustomer).not.toHaveBeenCalled()
-    expect(asaas.createSubscription).toHaveBeenCalledWith({ customer: 'cus_1', nextDueDate: '2026-12-11', externalReference: BIZ })
+    expect(asaas.createSubscription).toHaveBeenCalledWith({ customer: 'cus_1', nextDueDate: '2026-12-11', externalReference: BIZ, plan: PLAN })
   })
 
   it('reassinar com período pago vigente: 1ª cobrança vence no fim do período pago', async () => {
     const { deps, asaas } = setup({ asaas_customer_id: 'cus_1', asaas_subscription_id: 'sub_old', status: 'canceled', trial_ends_at: '2026-11-01T00:00:00Z', paid_until: '2027-01-05T03:00:00Z' })
     await startCheckout(deps, { ...input, cpfCnpj: null })
-    expect(asaas.createSubscription).toHaveBeenCalledWith({ customer: 'cus_1', nextDueDate: '2027-01-05', externalReference: BIZ })
+    expect(asaas.createSubscription).toHaveBeenCalledWith({ customer: 'cus_1', nextDueDate: '2027-01-05', externalReference: BIZ, plan: PLAN })
+  })
+
+  it('checkout simultâneo do mesmo negócio: o segundo é recusado (409) sem criar outra assinatura', async () => {
+    const { deps, asaas } = setup({})
+    const slow = asaas.createSubscription
+    slow.mockImplementationOnce(async () => { await new Promise((r) => setTimeout(r, 20)); return { id: 'sub_new' } })
+    const results = await Promise.allSettled([startCheckout(deps, input), startCheckout(deps, input)])
+    expect(results.filter((r) => r.status === 'fulfilled').length).toBe(1)
+    expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { status: 409 } })
+    expect(asaas.createSubscription).toHaveBeenCalledTimes(1)
+  })
+
+  it('falha no Asaas libera a trava para nova tentativa', async () => {
+    const { deps, asaas, releaseCheckout } = setup({})
+    asaas.createSubscription.mockRejectedValueOnce(new BillingError('falhou', 502))
+    await expect(startCheckout(deps, input)).rejects.toMatchObject({ status: 502 })
+    expect(releaseCheckout).toHaveBeenCalledWith(BIZ)
   })
 
   it('cancela assinatura ativa e marca como cancelada', async () => {

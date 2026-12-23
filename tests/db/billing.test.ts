@@ -26,26 +26,39 @@ const iso = (offsetMs: number) => new Date(Date.now() + offsetMs).toISOString()
 const isoDate = (offsetMs: number) => iso(offsetMs).slice(0, 10)
 
 /** Ajuste direto (superusuário) para simular a passagem do tempo. */
-async function setSub(fields: Record<string, unknown>) {
+async function setSub(fields: Record<string, unknown>, business = biz) {
   const keys = Object.keys(fields)
   await db.query(
     `update business_subscriptions set ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} where business_id = $1`,
-    [biz, ...keys.map((k) => fields[k])],
+    [business, ...keys.map((k) => fields[k])],
   )
 }
 
-async function sub() {
+async function sub(business = biz) {
   const [row] = await asUser<Record<string, unknown>>(db, owner,
-    'select status, trial_ends_at, paid_until, asaas_subscription_id from business_subscriptions where business_id = $1', [biz])
+    'select status, trial_ends_at, paid_until, asaas_subscription_id from business_subscriptions where business_id = $1', [business])
   return row
 }
+
+/** Novo negócio do mesmo dono, com teste vencido e ligado à assinatura `subId` no Asaas. */
+async function newSubscribedBiz(name: string, subId: string) {
+  const id = await rpc<string>(db, owner, 'create_business', { p_name: name })
+  await setSub({ trial_ends_at: iso(-1000) }, id)
+  await asService(db, "select public.billing_link_subscription($1, 'cus_x', $2)", [id, subId])
+  return id
+}
+const canOperate = (business: string) => rpc(db, owner, 'inventory_item_create', {
+  p_business_id: business, p_data: { name: 'Item', quantity: 1, unit_cost: '10.00' },
+}).then(() => true, (e: Error) => { if (/não está ativa/.test(e.message)) return false; throw e })
 
 const createItem = (user: string) => rpc(db, user, 'inventory_item_create', {
   p_business_id: biz, p_data: { name: 'Item', quantity: 1, unit_cost: '10.00' },
 })
 
-const applyEvent = (id: string, event: string, subscription: string | null, due: string | null) =>
-  asService<{ r: string }>(db, 'select public.billing_apply_event($1, $2, $3, $4) as r', [id, event, subscription, due])
+const applyEvent = (id: string, event: string, subscription: string | null, due: string | null,
+  paymentId: string | null = null, value: string | null = null) =>
+  asService<{ r: string }>(db, 'select public.billing_apply_event($1, $2, $3, $4, $5, $6) as r',
+    [id, event, subscription, due, paymentId, value])
     .then((rows) => rows[0].r)
 
 describe('Assinatura: teste grátis e modo leitura', () => {
@@ -113,16 +126,14 @@ describe('Assinatura: eventos do Asaas', () => {
   })
 
   it('paid_until = vencimento + 1 mês, à meia-noite de São Paulo (independe do fuso da sessão)', async () => {
-    const saved = (await sub()).paid_until
-    await setSub({ paid_until: null })
+    const b = await newSubscribedBiz('Fuso', 'sub_tz')
     await db.query("set timezone = 'Asia/Tokyo'")
     try {
-      expect(await applyEvent('evt_tz', 'PAYMENT_RECEIVED', 'sub_1', '2099-12-25')).toBe('ok')
+      expect(await applyEvent('evt_tz', 'PAYMENT_RECEIVED', 'sub_tz', '2099-12-25', 'pay_tz')).toBe('ok')
     } finally {
       await db.query('reset timezone')
     }
-    expect(new Date((await sub()).paid_until as string).toISOString()).toBe('2100-01-25T03:00:00.000Z')
-    await setSub({ paid_until: saved })
+    expect(new Date((await sub(b)).paid_until as string).toISOString()).toBe('2100-01-25T03:00:00.000Z')
   })
 
   it('assinatura desconhecida e evento irrelevante não alteram nada', async () => {
@@ -132,11 +143,50 @@ describe('Assinatura: eventos do Asaas', () => {
     expect((await sub()).status).toBe('active')
   })
 
-  it('estorno revoga o período pago e bloqueia novamente', async () => {
-    await setSub({ paid_until: iso(20 * DAY) })
-    expect(await applyEvent('evt_5', 'PAYMENT_REFUNDED', 'sub_1', isoDate(-10 * DAY))).toBe('ok')
-    expect((await sub()).status).toBe('past_due')
-    await expect(createItem(operator)).rejects.toThrow(/não está ativa/)
+  it('estorno da cobrança revoga o período que ela pagou e bloqueia novamente', async () => {
+    const b = await newSubscribedBiz('Estorno', 'sub_r')
+    expect(await applyEvent('evt_r1', 'PAYMENT_CONFIRMED', 'sub_r', isoDate(0), 'pay_r1', '49.90')).toBe('ok')
+    expect(await canOperate(b)).toBe(true)
+    expect(await applyEvent('evt_r2', 'PAYMENT_REFUNDED', 'sub_r', isoDate(0), 'pay_r1', '49.90')).toBe('ok')
+    expect((await sub(b)).status).toBe('past_due')
+    expect((await sub(b)).paid_until).toBeNull()
+    expect(await canOperate(b)).toBe(false)
+  })
+
+  it('estorno de um mês ANTIGO não invalida o mês posterior já pago', async () => {
+    const b = await newSubscribedBiz('Dois meses', 'sub_2m')
+    await applyEvent('evt_m1', 'PAYMENT_RECEIVED', 'sub_2m', isoDate(-31 * DAY), 'pay_jan', '49.90')
+    await applyEvent('evt_m2', 'PAYMENT_RECEIVED', 'sub_2m', isoDate(0), 'pay_feb', '49.90')
+    const before = (await sub(b)).paid_until
+    expect(await applyEvent('evt_m3', 'PAYMENT_REFUNDED', 'sub_2m', isoDate(-31 * DAY), 'pay_jan')).toBe('ok')
+    const s = await sub(b)
+    expect(s.paid_until).toEqual(before)
+    expect(s.status).toBe('active')
+    expect(await canOperate(b)).toBe(true)
+  })
+
+  it('fora de ordem: "recebido" que chega depois do estorno não reativa a cobrança', async () => {
+    const b = await newSubscribedBiz('Fora de ordem', 'sub_ooo')
+    expect(await applyEvent('evt_o1', 'PAYMENT_REFUNDED', 'sub_ooo', isoDate(0), 'pay_o')).toBe('ok')
+    expect(await applyEvent('evt_o2', 'PAYMENT_RECEIVED', 'sub_ooo', isoDate(0), 'pay_o', '49.90')).toBe('ignored')
+    expect((await sub(b)).paid_until).toBeNull()
+    expect(await canOperate(b)).toBe(false)
+  })
+
+  it('valor abaixo do preço do plano não libera acesso', async () => {
+    const b = await newSubscribedBiz('Valor baixo', 'sub_low')
+    expect(await applyEvent('evt_l1', 'PAYMENT_RECEIVED', 'sub_low', isoDate(0), 'pay_low', '1.00')).toBe('underpaid')
+    expect((await sub(b)).paid_until).toBeNull()
+    expect(await canOperate(b)).toBe(false)
+  })
+
+  it('atraso marca past_due; cancelamento mantém acesso até o fim do período pago', async () => {
+    const b = await newSubscribedBiz('Atrasado', 'sub_late')
+    expect(await applyEvent('evt_6', 'PAYMENT_OVERDUE', 'sub_late', '2026-01-01', 'pay_late')).toBe('ok')
+    expect((await sub(b)).status).toBe('past_due')
+    expect(await applyEvent('evt_7', 'SUBSCRIPTION_DELETED', 'sub_1', null)).toBe('ok')
+    expect((await sub()).status).toBe('canceled')
+    expect(await canOperate(biz)).toBe(true) // período pago (sub_1) ainda vigente
   })
 
   it('tolerância de 3 dias após o vencimento', async () => {
@@ -145,13 +195,25 @@ describe('Assinatura: eventos do Asaas', () => {
     await setSub({ paid_until: iso(-4 * DAY) })
     await expect(createItem(operator)).rejects.toThrow(/não está ativa/)
   })
+})
 
-  it('atraso marca past_due; cancelamento mantém acesso até o fim do período pago', async () => {
-    expect(await applyEvent('evt_6', 'PAYMENT_OVERDUE', 'sub_1', '2026-01-01')).toBe('ok')
-    expect((await sub()).status).toBe('past_due')
-    await setSub({ paid_until: iso(5 * DAY) })
-    expect(await applyEvent('evt_7', 'SUBSCRIPTION_DELETED', 'sub_1', null)).toBe('ok')
-    expect((await sub()).status).toBe('canceled')
-    await createItem(operator)
+describe('Assinatura: trava de checkout e plano', () => {
+  it('dois checkouts simultâneos: só o primeiro obtém a trava; vincular libera', async () => {
+    const b = await rpc<string>(db, owner, 'create_business', { p_name: 'Checkout' })
+    const claim = () => asService<{ r: boolean }>(db, 'select public.billing_claim_checkout($1) as r', [b]).then((r) => r[0].r)
+    const results = await Promise.all([claim(), claim()])
+    expect(results.filter(Boolean).length).toBe(1)
+    await asService(db, "select public.billing_link_subscription($1, 'c', 'sub_ck')", [b])
+    expect(await claim()).toBe(true)
+    await asService(db, 'select public.billing_release_checkout($1)', [b])
+    await expect(asUser(db, owner, 'select public.billing_claim_checkout($1)', [b])).rejects.toThrow(/permission denied/)
+  })
+
+  it('parâmetros do plano vêm do servidor e são legíveis sem login; ninguém os altera pela API', async () => {
+    const [{ p }] = await asUser<{ p: Record<string, unknown> }>(db, null, 'select public.plan_info() as p')
+    expect(Number(p.price)).toBe(49.9)
+    expect(p.trial_days).toBe(14)
+    await expect(asUser(db, owner, 'update billing_config set plan_price = 1')).rejects.toThrow(/permission denied/)
+    await expect(asUser(db, owner, 'select * from billing_payments')).rejects.toThrow(/permission denied/)
   })
 })

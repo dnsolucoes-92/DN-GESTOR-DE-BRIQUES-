@@ -112,6 +112,17 @@ describe('Acréscimo de custo na mercadoria', () => {
     await expect(rpc(db, operator, 'inventory_cost_reverse', { p_addition_id: add2 })).rejects.toThrow(/mudou depois do acréscimo/)
   })
 
+  it('saldo que volta ao mesmo valor (vende e cancela) ainda bloqueia o estorno (stock_version)', async () => {
+    const bike = await newItem({ unit_cost: '100' })
+    const add = await addCost(operator, bike, '30')
+    const sale = await sell(bike, 1, '200')
+    await rpc(db, operator, 'sale_cancel', { p_sale_id: sale, p_reason: 'Desistiu', p_reverse_payments: true })
+    expect((await item(bike)).quantity_on_hand).toBe(1) // saldo igual ao do acréscimo
+    await expect(rpc(db, operator, 'inventory_cost_reverse', { p_addition_id: add })).rejects.toThrow(/mudou depois do acréscimo/)
+    // Ninguém consegue "voltar" a versão pela API.
+    await expect(asUser(db, owner, 'update inventory_items set stock_version = 0 where id = $1', [bike])).rejects.toThrow(/permission denied/)
+  })
+
   it('permissões: leitor e estranho não registram; leitor vê; estranho não vê; ninguém escreve direto', async () => {
     const bike = await newItem({ unit_cost: '100' })
     await addCost(operator, bike, '5')
