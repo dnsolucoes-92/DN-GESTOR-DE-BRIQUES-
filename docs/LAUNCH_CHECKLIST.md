@@ -1,5 +1,7 @@
 # Checklist de lançamento
 
+> **Atualização 23/12/2026 — BOM NEGÓCIO.** Status consolidado da nova versão em `docs/EXECUTION_STATUS.md`; testes em `docs/TEST_REPORT.md`; publicação em `docs/DEPLOYMENT_RUNBOOK.md`. A tabela abaixo é o histórico até 15/12.
+
 Estado em 15/12/2026. Legenda: ✅ feito e verificado · 🟡 feito, verificação parcial · ⛔ pendente/bloqueador · ➖ fora do escopo do MVP.
 
 ## Bloqueadores de lançamento

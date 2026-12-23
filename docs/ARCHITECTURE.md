@@ -1,4 +1,4 @@
-# Arquitetura — Organizador de Briques
+# Arquitetura — BOM NEGÓCIO (antes Organizador de Briques)
 
 ## Visão geral
 
@@ -121,3 +121,12 @@ Por que `FOR NO KEY UPDATE`: inserir `sale_items` segura `KEY SHARE` nos lotes (
 | `20261212000600_cost_additions.sql` | Acréscimo de custo na mercadoria, cadastro com gastos, custo da venda e resumo com custo total |
 
 Novas tabelas/funções devem incluir seus próprios `revoke`/`grant` na migration que as cria.
+
+
+## Evolução de 23/12/2026 (migrations 0700–0900)
+
+- **`stock_version`** em `inventory_items`: contador que só sobe quando o saldo muda (trigger). O estorno de um acréscimo de custo exige a mesma versão do momento do lançamento.
+- **Cobrança por cobrança**: `billing_payments` (uma linha por pagamento do Asaas, estados paid/refunded/underpaid/legacy). `paid_until` é recalculado como o maior `covers_until` pago. `billing_config` guarda preço, teste e carência; `plan_info()` é a leitura pública. Trava de checkout atômica em `business_subscriptions.checkout_lock_until`.
+- **Oportunidades**: `opportunities` + `opportunity_offers` (imutável). `opportunity_convert` chama `inventory_item_register` dentro da mesma transação, com `FOR UPDATE` na oportunidade. `v_inventory` expõe `opportunity_id` e `min_price`.
+- **Administração**: `private.platform_admins` (fora da API), `admin_overview()` só com agregados, `admin_update_plan()` com aal2 e auditoria em `admin_audit_logs`.
+- **Front-end**: `src/pages/Opportunities.tsx`, `src/pages/Admin.tsx`, `src/components/PricingCard.tsx`, `src/lib/deal-math.ts`, `usePlan()` em `src/lib/billing.ts`, PWA em `public/manifest.webmanifest` + `public/sw.js`.
