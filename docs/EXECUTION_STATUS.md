@@ -14,11 +14,11 @@ Legenda: **IV** implementada e validada · **IP** implementada, validação parc
 | 08 | Fórmula de preço mínimo | IV | unidade; cartão no negócio |
 | 09 | PWA (manifesto, ícones, SW, cache limpo ao sair) | IP | instalação em aparelho real não testada |
 | 10 | Assinaturas (config central, idempotência, fora de ordem, reembolso, checkout) | IV (sandbox) | cobrança real **B**: chave de produção do Asaas |
-| 11 | Painel admin (agregados, auditoria, MFA, sem autopromoção) | IP | MFA real não testado; admin ainda não cadastrado em produção |
+| 11 | Painel admin (agregados, auditoria, MFA, sem autopromoção) | IP | MFA real não testado; dono cadastrado como admin em produção (23/12) |
 | 12 | Página comercial | IV | sem números/depoimentos inventados |
 | — | Backup e restauração | IV | ensaio local com dados reais |
-| — | Banco de produção com migrations 0700–0900 | **P** | aguarda autorização explícita |
-| — | Edge Functions novas em produção | **P** | junto com o banco |
+| — | Banco de produção com migrations 0700–0900 | IV | aplicadas em 23/12 com autorização; dados conferidos (ver TEST_REPORT) |
+| — | Edge Functions novas em produção | IV | `billing` v4 e `asaas-webhook` v4; recusam acesso sem credencial (401) |
 | — | Troca do ramo no Render após homologação | **B** | só pelo painel do Render (dono) |
 | — | Rewrite `/*` e cabeçalhos no Render | **B** | painel do Render |
 | — | Domínio próprio + SMTP | **B** | decisão do dono |
