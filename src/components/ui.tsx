@@ -160,7 +160,7 @@ export function Money({ value, className = '' }: { value: string | number | null
   return <span className={`tabular whitespace-nowrap ${className}`}>{value == null ? '—' : formatMoney(value)}</span>
 }
 
-/** Cor pelo sinal: positivo verde, negativo vermelho, zero neutro. */
+/** Cor pelo sinal: positivo azul, negativo vermelho, zero neutro. */
 function toneClass(cents: number, neutral = 'text-stone-900') {
   return cents > 0 ? 'text-brand-700' : cents < 0 ? 'text-red-600' : neutral
 }

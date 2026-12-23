@@ -89,3 +89,14 @@ describe('parseItemPhrase', () => {
     expect(parsedNotes(p, (c) => `R$ ${c / 100}`)).toBe('Preço mínimo: R$ 400\nGasto previsto: R$ 80 (limpeza)')
   })
 })
+
+describe('frase da especificação do BOM NEGÓCIO', () => {
+  it('"Comprei uma bicicleta por quinhentos reais, gastei cento e cinquenta na manutenção e quero vender por mil."', () => {
+    const p = parseItemPhrase('Comprei uma bicicleta por quinhentos reais, gastei cento e cinquenta na manutenção e quero vender por mil.')
+    expect(p.name).toBe('Bicicleta')
+    expect(p.unitCostCents).toBe(50000)
+    expect(p.costAdditions).toEqual([{ description: 'manutenção', cents: 15000 }])
+    expect(p.plannedCosts).toEqual([])
+    expect(p.listedPriceCents).toBe(100000)
+  })
+})

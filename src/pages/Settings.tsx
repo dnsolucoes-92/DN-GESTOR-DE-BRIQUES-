@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { addMember, cancelSubscription, createCategory, deleteCategory, listCategories, listMembers, removeMember, renameCategory, startCheckout, updateBusiness, updateMemberRole, type CheckoutResult } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useBusiness } from '../lib/business'
-import { PLAN_PRICE_LABEL } from '../lib/billing'
+import { usePlan } from '../lib/billing'
 import { formatDate, formatInstantDate } from '../lib/dates'
 import { errorMessage } from '../lib/errors'
 import { ROLE_LABELS, type Role } from '../lib/types'
@@ -60,6 +60,7 @@ export function SettingsPage() {
 }
 
 function SubscriptionCard() {
+  const { PLAN_PRICE_LABEL } = usePlan()
   const { business, billing, canAdmin } = useBusiness()
   const qc = useQueryClient()
   const ref = useRef<HTMLDivElement>(null)

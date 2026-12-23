@@ -34,6 +34,39 @@ export interface InventoryItem {
   unit_total_cost: Decimal | null
   /** Soma dos acréscimos de custo não estornados. */
   cost_additions_total: Decimal
+  /** Menor preço aceitável na venda (definido pela pessoa). */
+  min_price: Decimal | null
+  /** Oportunidade de origem, se a mercadoria veio de uma. */
+  opportunity_id: string | null
+}
+
+export type OpportunityStatus = 'watching' | 'negotiating' | 'acquired' | 'discarded'
+export interface Opportunity {
+  id: string; business_id: string; name: string; category_id: string | null; status: OpportunityStatus
+  asking_price: Decimal | null; target_price: Decimal | null; expected_costs: Decimal
+  expected_sale_price: Decimal | null; listing_url: string | null; notes: string | null
+  inventory_item_id: string | null; acquired_at: string | null; discarded_at: string | null
+  discard_reason: string | null; created_at: string; updated_at: string
+}
+export interface OpportunityOffer {
+  id: string; opportunity_id: string; side: 'mine' | 'theirs'; amount: Decimal; note: string | null
+  created_by: string; created_at: string
+}
+export const OPPORTUNITY_LABELS: Record<OpportunityStatus, string> = {
+  watching: 'Avaliando', negotiating: 'Negociando', acquired: 'Comprado', discarded: 'Descartado',
+}
+
+export interface PlanInfo { name: string; price: number; trial_days: number; grace_days: number }
+
+export interface AdminOverview {
+  generated_at: string
+  users_total: number; users_last_30d: number; businesses_total: number
+  subscriptions: { active: number; trialing: number; grace: number; past_due: number; canceled: number; with_provider: number }
+  mrr_contracted: number; revenue_received_30d: number; revenue_received_total: number; refunds_total: number
+  plan: PlanInfo
+  recent_events: { id: string; event: string; result: string | null; received_at: string }[]
+  failed_events: { id: string; event: string; result: string | null; received_at: string }[]
+  audit: { action: string; reason: string | null; created_at: string }[]
 }
 
 export interface CostAddition {

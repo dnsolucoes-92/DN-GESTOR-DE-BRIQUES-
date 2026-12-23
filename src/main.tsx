@@ -6,6 +6,7 @@ import { AuthProvider } from './lib/auth'
 import { PrivacyProvider } from './lib/privacy'
 import '@fontsource-variable/inter'
 import './index.css'
+import { registerServiceWorker } from './lib/pwa'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -14,6 +15,8 @@ const queryClient = new QueryClient({
     mutations: { retry: false },
   },
 })
+
+registerServiceWorker()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

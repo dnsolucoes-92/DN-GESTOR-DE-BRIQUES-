@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { BRAND } from '../lib/brand'
 import { Link } from 'react-router'
-import { PLAN_PRICE_LABEL, TRIAL_DAYS } from '../lib/billing'
+import { usePlan } from '../lib/billing'
 import { LEGAL, legalConfigured } from '../lib/legal'
 
 function LegalShell({ title, children }: { title: string; children: ReactNode }) {
@@ -45,6 +45,7 @@ function Contact() {
 const controller = () => LEGAL.controllerName || '[responsável a definir]'
 
 export function TermsPage() {
+  const { PLAN_PRICE_LABEL, TRIAL_DAYS } = usePlan()
   return (
     <LegalShell title="Termos de Uso">
       <p>

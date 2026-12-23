@@ -29,7 +29,7 @@ export function FinancePage() {
   const tab = asked === 'despesas' ? 'despesas' : tabs.find((t) => t.key === asked)?.key ?? 'receber'
   return (
     <div>
-      <PageHeader title="Dinheiro" subtitle="Quem te deve, a quem você deve e tudo o que entrou e saiu" />
+      <PageHeader title="Financeiro" subtitle="Quem te deve, a quem você deve e tudo o que entrou e saiu" />
       <Tabs label="Dinheiro" tabs={tabs} value={tab} onChange={(k) => setParams({ aba: k }, { replace: true })} />
       {tab === 'receber' && <OpenBalances kind="sale" />}
       {tab === 'pagar' && <OpenBalances kind="purchase" />}

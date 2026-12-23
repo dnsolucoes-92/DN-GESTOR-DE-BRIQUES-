@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getSubscription, listMemberships } from './api'
-import { billingState, type BillingState } from './billing'
+import { billingState, usePlan, type BillingState } from './billing'
 import { useAuth } from './auth'
 import { canAtLeast, type Business, type Role } from './types'
 
@@ -48,8 +48,9 @@ export function BusinessProvider({ memberships, children }: {
     refetchInterval: 10 * 60_000,
   })
 
+  const { plan } = usePlan()
   const value = useMemo<BusinessState>(() => {
-    const billing = billingState(sub.data)
+    const billing = billingState(sub.data, undefined, plan.grace_days)
     return {
       business: current.businesses,
       role: current.role,
@@ -60,7 +61,7 @@ export function BusinessProvider({ memberships, children }: {
       businesses: memberships.map((m) => ({ business: m.businesses, role: m.role })),
       select,
     }
-  }, [memberships, current, sub.data, select])
+  }, [memberships, current, sub.data, select, plan.grace_days])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

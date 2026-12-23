@@ -3,7 +3,7 @@
  * (e o <title>/metatags do index.html, que é estático).
  */
 export const BRAND = {
-  name: 'Organizador de Briques',
+  name: 'BOM NEGÓCIO',
   /** Frase curta usada em títulos de página e compartilhamentos. */
-  tagline: 'Controle de compra, estoque, venda e lucro para quem revende',
+  tagline: 'Gestor inteligente de compra e revenda de bens',
 } as const

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Icon, ICONS, Logo } from '../components/icons'
 import { BRAND } from '../lib/brand'
-import { PLAN_PRICE_LABEL, TRIAL_DAYS } from '../lib/billing'
+import { usePlan } from '../lib/billing'
 import { LEGAL } from '../lib/legal'
 import { initAnalytics, track } from '../lib/analytics'
 import { formatCents, parseMoneyToCents } from '../lib/money'
@@ -34,9 +34,11 @@ function Reveal({ children, className = '', delay = 0 }: { children: ReactNode; 
   return <div ref={ref} style={{ transitionDelay: `${delay}ms` }} className={`reveal ${shown ? 'is-in' : ''} ${className}`}>{children}</div>
 }
 
-function Cta({ children = `Testar grátis por ${TRIAL_DAYS} dias`, variant = 'primary', where, className = '' }: { children?: ReactNode; variant?: 'primary' | 'light'; where: string; className?: string }) {
+function Cta({ children, variant = 'primary', where, className = '' }: { children?: ReactNode; variant?: 'primary' | 'light'; where: string; className?: string }) {
+  const { TRIAL_DAYS } = usePlan()
+  children ??= `Testar grátis por ${TRIAL_DAYS} dias`
   const styles = variant === 'primary'
-    ? 'bg-brand-600 text-white shadow-[0_10px_30px_-8px_rgb(10_154_112/0.7)] hover:bg-brand-700'
+    ? 'bg-brand-600 text-white shadow-[0_10px_30px_-8px_rgb(37_99_235/0.6)] hover:bg-brand-700'
     : 'bg-white text-brand-900 shadow-float hover:bg-brand-50'
   return (
     <Link to={SIGNUP} onClick={() => track('Lead', { where })}
@@ -156,12 +158,12 @@ function Hero() {
       <div aria-hidden className="landing-grid absolute inset-0 opacity-40" />
       <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-4 sm:px-6 lg:grid-cols-[1.1fr_0.9fr]">
         <div className="text-center lg:text-left">
-          <Eyebrow dark><span className="size-1.5 rounded-full bg-brand-500" />Para quem compra e revende</Eyebrow>
+          <Eyebrow dark><span className="size-1.5 rounded-full bg-brand-500" />Gestor inteligente de compra e revenda</Eyebrow>
           <h1 className="mt-5 font-display text-[2.6rem] leading-[1.02] font-extrabold tracking-tight text-balance sm:text-6xl lg:text-[4.2rem]">
-            Saiba <span className="text-highlight">quanto você lucra</span> em cada peça que revende.
+            Saiba se é <span className="text-highlight">bom negócio</span> antes de comprar.
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-lg text-white/80 text-pretty lg:mx-0">
-            Compra, estoque, venda e quem te deve, tudo no celular. Sem planilha, sem caderninho e sem conta de cabeça no fim do mês.
+            Avalie a oportunidade, registre o que pagou e o que investiu, e veja o resultado real de cada revenda. Tudo no celular, sem planilha e sem conta de cabeça.
           </p>
           <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
             <Cta where="hero" className="w-full sm:w-auto" />
@@ -214,7 +216,7 @@ function Pains() {
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <Reveal className="mx-auto max-w-2xl text-center">
           <Eyebrow>O problema</Eyebrow>
-          <H2 className="mt-4">Vende bem, mas no fim do mês o dinheiro <span className="text-brand-700">some?</span></H2>
+          <H2 className="mt-4">Vende bem, mas no fim do mês o dinheiro <span className="text-red-600">some?</span></H2>
           <p className="mt-4 text-lg text-stone-600">Não é falta de venda. É falta de controle, e isso tem conserto.</p>
         </Reveal>
         <div className="mt-12 grid gap-4 sm:grid-cols-2">
@@ -235,9 +237,9 @@ function Pains() {
 
 function HowItWorks() {
   const steps = [
-    { n: '1', title: 'Comprou? Registra.', text: 'Anota o que pagou, de quem comprou e quanto ainda falta pagar. A peça entra no estoque na hora.', chip: 'Comprei 2 cadeiras por R$ 120' },
-    { n: '2', title: 'Arrumou? Soma no custo.', text: 'Conserto, frete, peça trocada: cada gasto entra no custo daquela mercadoria. O lucro fica certo.', chip: '+ R$ 40 de pintura' },
-    { n: '3', title: 'Vendeu? Lucro na tela.', text: 'Escolhe a peça, o preço e como recebeu: à vista, entrada ou fiado. O lucro aparece no mesmo instante.', chip: 'Lucro: R$ 220,00' },
+    { n: '1', title: 'Viu? Simula.', text: 'Anote a oportunidade com o preço pedido, os gastos previstos e por quanto pretende revender. O resultado estimado aparece na hora.', chip: 'Bicicleta: R$ 500 + R$ 200' },
+    { n: '2', title: 'Comprou? Vira negócio.', text: 'Um toque em “Comprei” e o bem entra no estoque com o custo certo. Conserto, frete e peça trocada somam no custo.', chip: '+ R$ 150 de manutenção' },
+    { n: '3', title: 'Vendeu? Resultado na tela.', text: 'Escolhe o bem, o preço e como recebeu: à vista, entrada ou fiado. O resultado aparece no mesmo instante.', chip: 'Resultado: R$ 300,00' },
   ]
   return (
     <section id="como-funciona" className="scroll-mt-16 bg-white py-20 sm:py-28">
@@ -441,6 +443,7 @@ function Comparison() {
 }
 
 function Pricing() {
+  const { PLAN_PRICE_LABEL, TRIAL_DAYS } = usePlan()
   const items = ['Compras, estoque e vendas sem limite de lançamentos', 'Lucro por peça e por mês', 'Controle de fiado e contas a pagar', 'Cadastro de peças falando', 'Sócio e equipe no mesmo negócio', 'Pix, boleto ou cartão. Sem fidelidade']
   const [price, unit] = PLAN_PRICE_LABEL.split('/')
   return (
@@ -499,6 +502,7 @@ function Trust() {
 }
 
 function Faq() {
+  const { PLAN_PRICE_LABEL, TRIAL_DAYS } = usePlan()
   const qs: [string, string][] = [
     ['Preciso instalar alguma coisa?', 'Não. Funciona no navegador do celular ou do computador. Se quiser, adicione um atalho na tela inicial do celular e ele abre como um aplicativo.'],
     ['Preciso de cartão de crédito para testar?', `Não. Você cria a conta com e-mail e senha e usa tudo por ${TRIAL_DAYS} dias, sem cadastrar cartão.`],
@@ -537,6 +541,7 @@ function Faq() {
 }
 
 function FinalCta() {
+  const { TRIAL_DAYS } = usePlan()
   return (
     <section className="bg-white px-4 py-16 sm:px-6 sm:py-24">
       <Reveal>
@@ -572,6 +577,7 @@ function Footer() {
 
 /** Barra fixa no celular, aparece depois do topo. */
 function StickyMobileCta() {
+  const { TRIAL_DAYS } = usePlan()
   const [show, setShow] = useState(false)
   useEffect(() => {
     const on = () => setShow(window.scrollY > window.innerHeight * 0.8)

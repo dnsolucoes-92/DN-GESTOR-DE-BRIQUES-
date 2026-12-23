@@ -11,13 +11,14 @@ import { MOVEMENT_LABELS, type CostAddition, type InventoryItem } from '../lib/t
 import { newClientRef, useInvalidateAll } from '../components/ops'
 import { VoiceItemEntry } from '../components/VoiceItemEntry'
 import { parsedNotes, type ParsedItem } from '../lib/voice-parse'
+import { PricingCard } from '../components/PricingCard'
 import { useAuth } from '../lib/auth'
 import { personLabel, plural } from '../lib/text'
 import { ICONS, Icon } from '../components/icons'
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Input, LimitNotice, LinkButton, Loading, Modal, Money, MoneyInput, PageHeader, SectionTitle, Select, SignedMoney, Stat, Tabs, Textarea } from '../components/ui'
 
 /** Converte um campo de preço opcional; undefined = inválido. */
-function optionalMoney(input: string): string | null | undefined {
+export function optionalMoney(input: string): string | null | undefined {
   if (!input.trim()) return null
   const cents = parseMoneyToCents(input)
   return cents == null ? undefined : centsToDecimal(cents)
@@ -95,7 +96,7 @@ export function InventoryListPage() {
 
   return (
     <div>
-      <PageHeader title="Estoque"
+      <PageHeader title="Negócios"
         subtitle={q.data && filter !== 'vendidas' && <>{plural(totals.units, 'unidade', 'unidades')} · custo {formatCents(totals.cost)}{totals.potential > 0 && <> · pode virar <b className="font-semibold text-brand-700">{formatCents(totals.potential)}</b></>}</>}
         actions={canOperate && <LinkButton to="/estoque/novo"><Icon d={ICONS.plus} className="size-4" />Cadastrar peça</LinkButton>} />
       <Tabs label="Filtro do estoque" value={filter}
@@ -159,8 +160,8 @@ function InventoryRow({ item: i, today: now, canSell }: { item: InventoryItem; t
   )
 }
 
-interface CostRow { key: string; description: string; amount: string }
-const emptyCostRow = (): CostRow => ({ key: crypto.randomUUID(), description: '', amount: '' })
+export interface CostRow { key: string; description: string; amount: string }
+export const emptyCostRow = (): CostRow => ({ key: crypto.randomUUID(), description: '', amount: '' })
 
 export interface NewItemForm {
   name: string; quantity: string; unit_cost: string; listed_price: string; category_id: string
@@ -201,7 +202,15 @@ export function InventoryNewPage() {
   }
 
   const mutation = useMutation({
-    mutationFn: (data: Record<string, unknown>) => registerInventoryItem(business.id, data),
+    mutationFn: async (data: Record<string, unknown>) => {
+      const id = await registerInventoryItem(business.id, data)
+      // Preço mínimo dito por voz (e confirmado no formulário). Se esta gravação falhar,
+      // a peça já está salva e o mínimo continua anotado nas observações.
+      if (voice?.minPriceCents != null) {
+        await updateInventoryItem(id, { min_price: centsToDecimal(voice.minPriceCents) }).catch(() => {})
+      }
+      return id
+    },
     onSuccess: (id) => { invalidate(); navigate(`/estoque/${id}`, { replace: true }) },
   })
 
@@ -290,7 +299,7 @@ export function InventoryNewPage() {
   )
 }
 
-function CostRowsEditor({ rows, onChange, error }: { rows: CostRow[]; onChange: (rows: CostRow[]) => void; error?: string }) {
+export function CostRowsEditor({ rows, onChange, error }: { rows: CostRow[]; onChange: (rows: CostRow[]) => void; error?: string }) {
   const update = (key: string, patch: Partial<CostRow>) => onChange(rows.map((r) => r.key === key ? { ...r, ...patch } : r))
   return (
     <fieldset className="flex flex-col gap-2">
@@ -352,6 +361,9 @@ export function InventoryDetailPage() {
         </div>
       )}
       {(i.description || i.notes) && <Card className="mb-4"><p className="text-sm whitespace-pre-line text-stone-800">{i.description}</p>{i.notes && <p className="mt-2 text-sm text-stone-600">{i.notes}</p>}</Card>}
+
+      <PricingCard item={i} canOperate={canOperate} />
+      {i.opportunity_id && <p className="mb-4 text-[13px] text-stone-600">Veio de uma <Link className="font-semibold underline" to={`/oportunidades/${i.opportunity_id}`}>oportunidade</Link> (histórico da negociação).</p>}
 
       <CostAdditionsCard item={i} canOperate={canOperate} who={who} />
 

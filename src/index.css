@@ -4,16 +4,18 @@
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   /* Títulos da página de venda. */
   --font-display: "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  /* Marca: verde-petróleo profundo, no estilo dos bancos digitais. */
-  --color-brand-50: #ecfdf6;
-  --color-brand-100: #d0f7e7;
-  --color-brand-200: #a3eccf;
-  --color-brand-500: #12b886;
-  --color-brand-600: #0a9a70;
-  --color-brand-700: #087a5a;
-  --color-brand-800: #07614a;
-  --color-brand-900: #064133;
-  --color-brand-950: #032a21;
+  /* Identidade BOM NEGÓCIO: preto e branco como base; azul para ações e
+     informação (tons 50–800); 900/950 são os fundos escuros (quase preto).
+     Vermelho (red-*) fica para alertas, despesas e perdas. */
+  --color-brand-50: #eff5ff;
+  --color-brand-100: #dbe8ff;
+  --color-brand-200: #bfd5ff;
+  --color-brand-500: #3b7bf6;
+  --color-brand-600: #2563eb;
+  --color-brand-700: #1d4fd8;
+  --color-brand-800: #1e3faf;
+  --color-brand-900: #111111;
+  --color-brand-950: #050505;
   --color-canvas: #f3f4f6;
 
   --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 4px 14px -4px rgb(16 24 40 / 0.06);
@@ -64,9 +66,9 @@ input, select, textarea, button { font: inherit; }
 /* Fundo do cartão principal: gradiente com brilho sutil. */
 .hero-surface {
   background:
-    radial-gradient(120% 90% at 100% 0%, rgb(18 184 134 / 0.35) 0%, transparent 55%),
-    radial-gradient(80% 60% at 0% 100%, rgb(20 120 160 / 0.25) 0%, transparent 60%),
-    linear-gradient(160deg, #075640 0%, #053a2d 60%, #032a21 100%);
+    radial-gradient(120% 90% at 100% 0%, rgb(59 123 246 / 0.32) 0%, transparent 55%),
+    radial-gradient(80% 60% at 0% 100%, rgb(37 99 235 / 0.14) 0%, transparent 60%),
+    linear-gradient(160deg, #1a1a1a 0%, #0b0b0b 60%, #000 100%);
 }
 
 /* Diálogo: folha que sobe no celular, janela central no computador. */
@@ -81,7 +83,7 @@ html { scroll-behavior: smooth; }
 .reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .reveal.is-in { opacity: 1; transform: none; }
 .text-highlight {
-  background: linear-gradient(90deg, #5eead4, #12b886 60%, #a3eccf);
+  background: linear-gradient(90deg, #93c5fd, #3b7bf6 60%, #bfd5ff);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .landing-grid {

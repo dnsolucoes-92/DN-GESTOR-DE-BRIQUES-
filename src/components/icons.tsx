@@ -37,7 +37,7 @@ export function Icon({ d, className = 'size-5' }: { d: string; className?: strin
   )
 }
 
-/** Marca do produto: caixa estilizada sobre fundo verde. */
+/** Marca do produto: "selo" de negócio fechado (preto com detalhe azul). */
 export function Logo({ className = 'size-8' }: { className?: string }) {
   // id único por instância: um logo escondido (ex.: menu lateral no celular) não pode "levar" o gradiente.
   const id = `logo${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
@@ -45,11 +45,12 @@ export function Logo({ className = 'size-8' }: { className?: string }) {
     <svg viewBox="0 0 32 32" className={className} aria-hidden>
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#12b886" /><stop offset="1" stopColor="#064133" />
+          <stop offset="0" stopColor="#1f1f1f" /><stop offset="1" stopColor="#000000" />
         </linearGradient>
       </defs>
       <rect width="32" height="32" rx="9" fill={`url(#${id})`} />
-      <path d="M8 12l8-4 8 4v9l-8 4-8-4zM8 12l8 4 8-4M16 16v9" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M9 16.5l4.5 4.5L23 11.5" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="24.5" cy="7.5" r="2.5" fill="#3b7bf6" />
     </svg>
   )
 }

@@ -13,6 +13,8 @@ import { DashboardPage } from './pages/Dashboard'
 import { FinancePage } from './pages/Finance'
 import { InventoryDetailPage, InventoryListPage, InventoryNewPage } from './pages/Inventory'
 import { MovementsPage } from './pages/Movements'
+import { OpportunitiesListPage, OpportunityDetailPage, OpportunityFormPage } from './pages/Opportunities'
+import { AdminPage } from './pages/Admin'
 import { PurchaseDetailPage, PurchaseFormPage } from './pages/Purchases'
 import { SaleDetailPage, SaleFormPage } from './pages/Sales'
 import { SettingsPage } from './pages/Settings'
@@ -32,6 +34,10 @@ function Authenticated() {
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<DashboardPage />} />
+          <Route path="oportunidades" element={<OpportunitiesListPage />} />
+          <Route path="oportunidades/nova" element={<OpportunityFormPage />} />
+          <Route path="oportunidades/:id" element={<OpportunityDetailPage />} />
+          <Route path="oportunidades/:id/editar" element={<OpportunityFormPage />} />
           <Route path="estoque" element={<InventoryListPage />} />
           <Route path="estoque/novo" element={<InventoryNewPage />} />
           <Route path="estoque/:id" element={<InventoryDetailPage />} />
@@ -52,6 +58,7 @@ function Authenticated() {
           <Route path="contatos/:id" element={<ModuleGate module="contacts" label="Contatos"><ContactDetailPage /></ModuleGate>} />
           <Route path="configuracoes" element={<SettingsPage />} />
           <Route path="mais" element={<MorePage />} />
+          <Route path="admin" element={<AdminPage />} />
           {/* Já logado: entrar/cadastro levam ao início. */}
           <Route path="entrar" element={<Navigate to="/" replace />} />
           <Route path="cadastro" element={<Navigate to="/" replace />} />

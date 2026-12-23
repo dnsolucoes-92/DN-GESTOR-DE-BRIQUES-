@@ -43,7 +43,7 @@ export function MovementsPage() {
 
   return (
     <div>
-      <PageHeader title="Movimentações" subtitle="Tudo o que você comprou e vendeu"
+      <PageHeader title="Compras e vendas" subtitle="Tudo o que você comprou e vendeu"
         actions={canOperate && <>
           <LinkButton to="/compras/nova" variant="secondary">Comprei</LinkButton>
           <LinkButton to="/vendas/nova">Vendi</LinkButton>

@@ -1,4 +1,6 @@
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { isPlatformAdmin } from '../lib/api'
 import { BRAND } from '../lib/brand'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useBusiness } from '../lib/business'
@@ -16,18 +18,20 @@ type NavItem = {
 /** Menu principal: só o que se usa todo dia. */
 const MAIN: NavItem[] = [
   { to: '/', label: 'Início', icon: ICONS.home },
-  { to: '/estoque', label: 'Estoque', icon: ICONS.box },
-  { to: '/movimentacoes', label: 'Movimentações', short: 'Movimentos', icon: ICONS.moves, match: ['/vendas', '/compras'] },
-  { to: '/dinheiro', label: 'Dinheiro', icon: ICONS.money },
+  { to: '/oportunidades', label: 'Oportunidades', short: 'Oportun.', icon: ICONS.search },
+  { to: '/estoque', label: 'Negócios', icon: ICONS.box },
+  { to: '/dinheiro', label: 'Financeiro', icon: ICONS.money },
 ]
 /** Fora do menu principal: rodapé no computador, "Mais" no celular. */
 const SECONDARY: NavItem[] = [
+  { to: '/movimentacoes', label: 'Compras e vendas', icon: ICONS.moves, match: ['/vendas', '/compras'] },
   { to: '/contatos', label: 'Contatos', module: 'contacts', icon: ICONS.contacts },
   { to: '/configuracoes', label: 'Configurações', icon: ICONS.settings },
 ]
 
 /** Atalhos do botão "+": as coisas que a pessoa faz no dia a dia, com a diferença explicada. */
 const QUICK = [
+  { to: '/oportunidades/nova', label: 'Vi uma oportunidade', desc: 'Simule o lucro antes de comprar. Não mexe no estoque', icon: ICONS.search, tone: 'bg-stone-100 text-stone-800' },
   { to: '/vendas/nova', label: 'Vendi', desc: 'Baixa do estoque e mostra o lucro na hora', icon: ICONS.cart, tone: 'bg-brand-50 text-brand-700' },
   { to: '/compras/nova', label: 'Comprei', desc: 'Comprei agora: entra no estoque e controla o que falta pagar', icon: ICONS.bag, tone: 'bg-sky-50 text-sky-700' },
   { to: '/estoque/novo', label: 'Cadastrar peça', desc: 'Já tenho a peça: cadastre falando ou digitando', icon: ICONS.box, tone: 'bg-amber-50 text-amber-700' },
@@ -55,7 +59,10 @@ function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 function useSecondaryItems() {
   const { modules } = useBusiness()
-  return SECONDARY.filter((i) => !i.module || modules[i.module])
+  // Só decide se mostra o link; o painel é protegido no servidor.
+  const admin = useQuery({ queryKey: ['is-platform-admin'], queryFn: isPlatformAdmin, staleTime: 3_600_000 })
+  const items = SECONDARY.filter((i) => !i.module || modules[i.module])
+  return admin.data ? [...items, { to: '/admin', label: 'Administração', icon: ICONS.layers }] : items
 }
 
 /** Item ativo pelo caminho, incluindo os caminhos extras de `match`. */
@@ -131,7 +138,7 @@ export function Layout() {
         {MOBILE_NAV.map((i) => i === 'plus' ? (
           <div key="plus" className="flex items-center justify-center">
             {canOperate && (
-              <button type="button" onClick={() => setQuick(true)} aria-label="Novo: vendi, comprei ou cadastrar peça" aria-haspopup="dialog"
+              <button type="button" onClick={() => setQuick(true)} aria-label="Novo: oportunidade, vendi, comprei ou cadastrar peça" aria-haspopup="dialog"
                 className="grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-800 text-white shadow-lg shadow-brand-900/30 transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
                 <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden><path d={ICONS.plus} /></svg>
               </button>

@@ -1,11 +1,26 @@
-import type { Subscription } from './types'
+import { useQuery } from '@tanstack/react-query'
+import { getPlanInfo } from './api'
+import { formatCents } from './money'
+import type { PlanInfo, Subscription } from './types'
 
-/** Preço exibido; a cobrança real é definida na Edge Function (PLAN.value). */
-export const PLAN_PRICE_LABEL = 'R$ 49,90/mês'
-export const TRIAL_DAYS = 14
-/** Mesma carência de private.billing_grace() no banco. */
-const GRACE_MS = 3 * 86_400_000
+/**
+ * Plano vigente: a fonte é public.billing_config (lido por plan_info()). Estes
+ * valores só aparecem enquanto a consulta não volta (ou se falhar), para a tela
+ * nunca ficar vazia; cobrança e acesso são sempre decididos no servidor.
+ */
+export const FALLBACK_PLAN: PlanInfo = { name: 'BOM NEGÓCIO — assinatura mensal', price: 49.9, trial_days: 14, grace_days: 3 }
+export const TRIAL_DAYS = FALLBACK_PLAN.trial_days
 const DAY_MS = 86_400_000
+
+export function planPriceLabel(p: PlanInfo): string {
+  return `${formatCents(Math.round(p.price * 100))}/mês`
+}
+
+export function usePlan() {
+  const q = useQuery({ queryKey: ['plan'], queryFn: getPlanInfo, staleTime: 3_600_000, retry: 1 })
+  const plan = q.data ?? FALLBACK_PLAN
+  return { plan, PLAN_PRICE_LABEL: planPriceLabel(plan), TRIAL_DAYS: plan.trial_days }
+}
 
 export type BillingPhase = 'trial' | 'active' | 'grace' | 'locked'
 
@@ -19,7 +34,8 @@ export interface BillingState {
   subscribed: boolean
 }
 
-export function billingState(sub: Subscription | null | undefined, now: Date = new Date()): BillingState {
+export function billingState(sub: Subscription | null | undefined, now: Date = new Date(), graceDays = FALLBACK_PLAN.grace_days): BillingState {
+  const GRACE_MS = graceDays * DAY_MS
   // Sem linha de assinatura (não deveria ocorrer): não bloqueia a interface; o servidor decide.
   if (!sub) return { phase: 'trial', hasAccess: true, daysLeft: TRIAL_DAYS, subscribed: false }
   const t = now.getTime()

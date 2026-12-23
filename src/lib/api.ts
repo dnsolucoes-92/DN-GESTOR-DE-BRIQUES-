@@ -1,7 +1,8 @@
 import { supabase } from './supabase'
 import type {
-  Business, Category, Contact, CostAddition, Expense, InventoryItem, Member, Membership, Payment, Purchase, PurchaseItem,
-  Role, Sale, SaleItem, StockMovement, Subscription, Summary,
+  AdminOverview, Business, Category, Contact, CostAddition, Expense, InventoryItem, Member, Membership, Opportunity,
+  OpportunityOffer, OpportunityStatus, Payment, PlanInfo, Purchase, PurchaseItem, Role, Sale, SaleItem, StockMovement,
+  Subscription, Summary,
 } from './types'
 
 /** Lança o erro do Supabase (exibido pela UI) em vez de devolver dados parciais. */
@@ -274,4 +275,53 @@ export async function createExpense(businessId: string, data: Record<string, unk
 }
 export async function cancelExpense(id: string, reason: string) {
   unwrap(await supabase.rpc('expense_cancel', { p_expense_id: id, p_reason: reason || null }))
+}
+
+// ---------- Oportunidades ----------
+export async function listOpportunities(businessId: string, statuses: OpportunityStatus[]): Promise<Opportunity[]> {
+  return unwrap(await supabase.from('opportunities').select('*').eq('business_id', businessId).in('status', statuses)
+    .order('updated_at', { ascending: false }).limit(LIST_LIMIT)) as Opportunity[]
+}
+export async function getOpportunity(id: string) {
+  const [opp, offers] = await Promise.all([
+    supabase.from('opportunities').select('*').eq('id', id).single(),
+    supabase.from('opportunity_offers').select('*').eq('opportunity_id', id).order('created_at'),
+  ])
+  return { opportunity: unwrap(opp) as Opportunity, offers: unwrap(offers) as OpportunityOffer[] }
+}
+/** clientRef torna a criação idempotente (duplo clique não duplica). */
+export async function saveOpportunity(businessId: string, data: Record<string, unknown>, opts: { id?: string; clientRef?: string } = {}): Promise<string> {
+  return unwrap(await supabase.rpc('opportunity_save', {
+    p_business_id: businessId, p_data: data, p_id: opts.id ?? null, p_client_ref: opts.clientRef ?? null,
+  })) as string
+}
+export async function addOpportunityOffer(id: string, side: 'mine' | 'theirs', amount: string, note: string | null) {
+  return unwrap(await supabase.rpc('opportunity_add_offer', { p_opportunity_id: id, p_side: side, p_amount: amount, p_note: note })) as string
+}
+export async function discardOpportunity(id: string, reason: string | null) {
+  unwrap(await supabase.rpc('opportunity_discard', { p_opportunity_id: id, p_reason: reason }))
+}
+export async function reopenOpportunity(id: string) {
+  unwrap(await supabase.rpc('opportunity_reopen', { p_opportunity_id: id }))
+}
+/** Comprei: vira mercadoria (idempotente: repetir devolve a mesma). */
+export async function convertOpportunity(id: string, data: Record<string, unknown>): Promise<string> {
+  return unwrap(await supabase.rpc('opportunity_convert', { p_opportunity_id: id, p_data: data })) as string
+}
+
+// ---------- Plano e administração da plataforma ----------
+export async function getPlanInfo(): Promise<PlanInfo> {
+  const p = unwrap(await supabase.rpc('plan_info')) as PlanInfo
+  return { ...p, price: Number(p.price) }
+}
+export async function isPlatformAdmin(): Promise<boolean> {
+  return unwrap(await supabase.rpc('is_platform_admin')) as boolean
+}
+export async function getAdminOverview(): Promise<AdminOverview> {
+  return unwrap(await supabase.rpc('admin_overview')) as AdminOverview
+}
+export async function updatePlan(price: string, trialDays: number, graceDays: number, reason: string): Promise<PlanInfo> {
+  return unwrap(await supabase.rpc('admin_update_plan', {
+    p_price: price, p_trial_days: trialDays, p_grace_days: graceDays, p_reason: reason,
+  })) as PlanInfo
 }
