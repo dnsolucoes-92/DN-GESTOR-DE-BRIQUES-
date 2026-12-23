@@ -108,6 +108,16 @@ describe('Oportunidades', () => {
     expect(Number(n)).toBe(1)
   })
 
+  it('preço de venda: ausente usa a revenda prevista; enviado vazio fica sem preço', async () => {
+    const a = await save(operator, { name: 'Mesa A', expected_sale_price: '900' })
+    const b = await save(operator, { name: 'Mesa B', expected_sale_price: '900' })
+    const ia = await rpc<string>(db, operator, 'opportunity_convert', { p_opportunity_id: a, p_data: { unit_cost: '100' } })
+    const ib = await rpc<string>(db, operator, 'opportunity_convert', { p_opportunity_id: b, p_data: { unit_cost: '100', listed_price: null } })
+    const rows = await asUser<{ id: string; listed_price: string | null }>(db, owner, 'select id, listed_price from v_inventory where id = any($1)', [[ia, ib]])
+    expect(num(rows.find((r) => r.id === ia)!.listed_price)).toBe(900)
+    expect(rows.find((r) => r.id === ib)!.listed_price).toBeNull()
+  })
+
   it('conversão exige o valor pago; falha não deixa nada pela metade', async () => {
     const id = await save(operator, { name: 'Sofá' })
     await expect(rpc(db, operator, 'opportunity_convert', { p_opportunity_id: id, p_data: {} })).rejects.toThrow(/quanto você pagou/)

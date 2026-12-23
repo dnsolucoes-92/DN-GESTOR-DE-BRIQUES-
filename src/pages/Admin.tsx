@@ -20,7 +20,7 @@ const RESULT_LABEL: Record<string, string> = {
  */
 export function AdminPage() {
   const admin = useQuery({ queryKey: ['is-platform-admin'], queryFn: isPlatformAdmin })
-  const overview = useQuery({ queryKey: ['admin-overview'], queryFn: getAdminOverview, enabled: admin.data === true, staleTime: 0 })
+  const overview = useQuery({ queryKey: ['admin-overview'], queryFn: getAdminOverview, enabled: admin.data === true, staleTime: 60_000, refetchOnWindowFocus: false })
 
   if (admin.isLoading) return <Loading />
   if (admin.error) return <ErrorState error={admin.error} onRetry={() => admin.refetch()} />

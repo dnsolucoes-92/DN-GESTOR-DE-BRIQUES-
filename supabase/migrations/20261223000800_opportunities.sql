@@ -298,7 +298,9 @@ begin
     'quantity', 1,
     'unit_cost', v_cost::text,
     'acquired_on', coalesce(p_data ->> 'acquired_on', current_date::text),
-    'listed_price', coalesce(p_data ->> 'listed_price', v_opp.expected_sale_price::text),
+    -- Ausente: usa a revenda prevista. Enviado vazio (null): a pessoa tirou o preço de propósito.
+    'listed_price', case when p_data ? 'listed_price' then p_data ->> 'listed_price'
+                         else v_opp.expected_sale_price::text end,
     'notes', nullif(v_notes, ''),
     'cost_additions', coalesce(p_data -> 'cost_additions', '[]'::jsonb)
   ));
